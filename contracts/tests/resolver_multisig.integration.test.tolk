@@ -67,6 +67,7 @@ get fun `test real 2-of-3 multisig order authorizes escrow release`() {
             mismatchedTotal: 0,
             recoveryOperationId: 0,
             recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
             lastRecoveryOperationId: 0,
         }.toCell(),
     });
