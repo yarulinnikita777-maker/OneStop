@@ -11,7 +11,6 @@ import "../vendor/acton-contracts/jetton-v2.1/wrappers/JettonMinter.gen"
 import "../vendor/acton-contracts/jetton-v2.1/wrappers/JettonWallet.gen"
 import "../vendor/acton-contracts/jetton-v2.1/wrappers/utils"
 
-
 type Payload = PayloadInline | PayloadInRef
 
 get fun `test real TEP74 wallet returns mismatched funds to buyer`() {
