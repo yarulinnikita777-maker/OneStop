@@ -98,6 +98,7 @@ fun main() {
             mismatchedTotal: 0,
             recoveryOperationId: 0,
             recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
             lastRecoveryOperationId: 0,
         }.toCell(),
     });
