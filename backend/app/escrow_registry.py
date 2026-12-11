@@ -52,6 +52,9 @@ def validate_escrow_registration(
     for other in ("contract_address", "buyer_address", "seller_address", "jetton_master_address"):
         if wallet == normalized[other]:
             raise ValueError(f"Jetton wallet address must differ from {other}")
+    addr_values = [normalized[field] for field in address_fields]
+    if len(set(addr_values)) != len(addr_values):
+        raise ValueError("Escrow addresses must be pairwise distinct")
     if expected_buyer is not None and normalized["buyer_address"] != expected_buyer:
         raise ValueError("Buyer address does not match the deal participant")
     if expected_seller is not None and normalized["seller_address"] != expected_seller:
