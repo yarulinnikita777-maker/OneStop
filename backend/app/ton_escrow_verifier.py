@@ -132,6 +132,7 @@ def verify_escrow_settlement(
     destination_addresses: set[str],
     amount: int,
     query_id: int,
+    require_tx_hashes: bool = False,
 ) -> dict[str, Any] | None:
     """Verify one exact Jetton settlement inside a complete successful TON trace.
 
@@ -166,6 +167,8 @@ def verify_escrow_settlement(
     if match is None:
         return None
     tx_hashes = _collect_transaction_hashes(trace)
+    if require_tx_hashes and not tx_hashes:
+        return None
     if tx_hashes:
         op_tx = _identifier(match.get("tx_id") or match.get("transaction_hash"))
         if op_tx not in tx_hashes:
@@ -175,9 +178,13 @@ def verify_escrow_settlement(
 
 def _collect_transaction_hashes(trace: dict[str, Any]) -> set[str]:
     hashes: set[str] = set()
+    scanned = 0
+
     def walk(node: Any, depth: int = 0) -> None:
-        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or len(hashes) > MAX_TRACE_NODES:
+        nonlocal scanned
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or scanned >= MAX_TRACE_NODES:
             return
+        scanned += 1
         tx = _transaction_from_trace(node)
         if tx is not None:
             h = _identifier(tx.get("hash") or tx.get("id") or tx.get("transaction_id"))
@@ -255,10 +262,13 @@ def verify_finalized_settlement_trace(
 
     seen_accounts: set[str] = set()
     visited = 0
+    scan_nodes = 0
 
     def contains_required_account(node: Any, depth: int = 0) -> bool:
-        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH:
+        nonlocal scan_nodes
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or scan_nodes >= MAX_TRACE_NODES:
             return False
+        scan_nodes += 1
         transaction = _transaction_from_trace(node)
         if transaction is not None and _transaction_account(transaction) in required:
             return True
