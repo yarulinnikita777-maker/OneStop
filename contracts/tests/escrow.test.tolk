@@ -44,6 +44,7 @@ fun setupEscrow(status: uint8): (OneStopEscrow, Treasury, Treasury, Treasury) {
             mismatchedTotal: 0,
             recoveryOperationId: 0,
             recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
             lastRecoveryOperationId: 0,
         }.toCell(),
     });
