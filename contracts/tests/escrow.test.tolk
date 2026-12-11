@@ -40,6 +40,12 @@ fun setupEscrow(status: uint8): (OneStopEscrow, Treasury, Treasury, Treasury) {
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
         }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            lastRecoveryOperationId: 0,
+        }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
     expect(deployed).toHaveSuccessfulDeploy({ to: contract.address });
@@ -99,6 +105,12 @@ fun setupUnconfiguredEscrow(): (OneStopEscrow, Treasury, Treasury, Treasury, Tre
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
         }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            lastRecoveryOperationId: 0,
+        }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
     expect(deployed).toHaveSuccessfulDeploy({ to: contract.address });
@@ -147,6 +159,12 @@ fun setupEscrowWithRejectingJettonWallet(): (
             settlementAction: 0,
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
+        }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            lastRecoveryOperationId: 0,
         }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
@@ -844,6 +862,12 @@ fun setupEscrowWithFundingExpiry(fundingExpiresAt: uint32): (
             settlementAction: 0,
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
+        }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            lastRecoveryOperationId: 0,
         }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
