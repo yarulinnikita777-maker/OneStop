@@ -57,7 +57,7 @@ jobs:
         run: acton fmt --check contracts tests scripts
       - name: Run escrow and multisig integration sandbox tests
         working-directory: contracts
-        run: acton test tests
+        run: acton test tests --backtrace full
       - name: Install upstream-pinned Acton toolchain
         working-directory: contracts/vendor/acton-contracts
         run: acton up 1.2.0
