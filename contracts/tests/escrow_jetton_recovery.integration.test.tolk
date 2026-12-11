@@ -78,7 +78,7 @@ get fun `test real TEP74 wallet returns mismatched funds to buyer`() {
         buyer.address,
         null,
         DEFAULT_FORWARD_TON_AMOUNT,
-        Payload.fromCell(beginCell().endCell()),
+        Payload.fromCell(beginCell().storeUint(0, 1).endCell()),
     );
     expect(deposit).toHaveSuccessfulTx<TransferNotificationForRecipient>({
         from: escrowWallet.address,
