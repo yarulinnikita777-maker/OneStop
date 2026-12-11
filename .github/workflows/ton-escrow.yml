@@ -58,9 +58,6 @@ jobs:
       - name: Run escrow and multisig integration sandbox tests
         working-directory: contracts
         run: acton test tests --backtrace full
-      - name: Install upstream-pinned Acton toolchain
-        working-directory: contracts/vendor/acton-contracts
-        run: acton up 1.2.0
       - name: Run upstream Multisig V2.1 regression suite
         working-directory: contracts/vendor/acton-contracts
         run: acton test multisig-v2.1
