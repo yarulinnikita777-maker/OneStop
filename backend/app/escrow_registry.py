@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 ESCROW_CONTRACT_VERSION = "0.4.0-funding-expiry-prototype"
-_RAW_TON_ADDRESS = re.compile(r"^-?\d:[0-9a-f]{64}$")
+_RAW_TON_ADDRESS = re.compile(r"^(?:-1|0):[0-9a-f]{64}$")
 
 
 def validate_escrow_registration(
@@ -18,6 +18,8 @@ def validate_escrow_registration(
     payload: dict[str, Any],
     expected_jetton_master: str,
     now: int,
+    expected_buyer: str | None = None,
+    expected_seller: str | None = None,
 ) -> dict[str, Any]:
     if not isinstance(expected_jetton_master, str) or not _RAW_TON_ADDRESS.fullmatch(expected_jetton_master):
         raise ValueError("Configured testnet USDT master address is missing or invalid")
@@ -46,6 +48,14 @@ def validate_escrow_registration(
         raise ValueError("Jetton master does not match the configured testnet USDT master")
     if normalized["buyer_address"] == normalized["seller_address"]:
         raise ValueError("Buyer and seller wallet addresses must be different")
+    wallet = normalized["jetton_wallet_address"]
+    for other in ("contract_address", "buyer_address", "seller_address", "jetton_master_address"):
+        if wallet == normalized[other]:
+            raise ValueError(f"Jetton wallet address must differ from {other}")
+    if expected_buyer is not None and normalized["buyer_address"] != expected_buyer:
+        raise ValueError("Buyer address does not match the deal participant")
+    if expected_seller is not None and normalized["seller_address"] != expected_seller:
+        raise ValueError("Seller address does not match the deal participant")
 
     try:
         deal_value = Decimal(str(deal_amount))
