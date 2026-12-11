@@ -255,21 +255,33 @@ def verify_finalized_settlement_trace(
 
     seen_accounts: set[str] = set()
     visited = 0
+    account_scan_nodes = 0
+    account_scan_exceeded = False
 
     def contains_required_account(node: Any, depth: int = 0) -> bool:
+        nonlocal account_scan_nodes, account_scan_exceeded
+        if account_scan_nodes >= MAX_TRACE_NODES:
+            account_scan_exceeded = True
+            return False
         if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH:
             return False
+        account_scan_nodes += 1
         transaction = _transaction_from_trace(node)
         if transaction is not None and _transaction_account(transaction) in required:
             return True
         children = node.get("children", [])
         if not isinstance(children, list):
             return False
-        return any(contains_required_account(child, depth + 1) for child in children)
+        for child in children:
+            if contains_required_account(child, depth + 1):
+                return True
+            if account_scan_exceeded:
+                return False
+        return False
 
     def visit(node: dict[str, Any], depth: int = 0) -> bool:
         nonlocal visited
-        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or visited > MAX_TRACE_NODES:
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or visited >= MAX_TRACE_NODES:
             return False
         if node.get("emulated") is True or node.get("in_progress") is True:
             return False
@@ -289,7 +301,12 @@ def verify_finalized_settlement_trace(
             return False
         # Ignore optional notification branches that do not contain a required
         # escrow/Jetton-wallet account. Their failure cannot undo recipient credit.
-        relevant_children = [child for child in children if contains_required_account(child)]
+        relevant_children = []
+        for child in children:
+            if contains_required_account(child):
+                relevant_children.append(child)
+            if account_scan_exceeded:
+                return False
 
         child_links: set[tuple[str, str]] = set()
         for child in relevant_children:
