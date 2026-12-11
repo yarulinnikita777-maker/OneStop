@@ -278,9 +278,10 @@ fun onInternalMessage(in: InMessage) {
                 msg.operationId != 0 && msg.operationId != recovery.lastRecoveryOperationId
             ) throw Errors.ReplayedOperation;
             assert (msg.amount > 0) throw Errors.InvalidAmount;
-            if (in.senderAddress == parties.buyerAddress) {
-                assert (msg.amount <= recovery.mismatchedTotal) throw Errors.ExceedsMismatched;
-            }
+            // Recovery may return only tokens explicitly accounted as mismatched
+            // funding. Resolver authorization does not permit spending unrelated
+            // escrow balance or the amount reserved for a valid deal.
+            assert (msg.amount <= recovery.mismatchedTotal) throw Errors.ExceedsMismatched;
             assert (config.expectedJettonWallet != null) throw Errors.WalletNotConfigured;
 
             recovery.recoveryOperationId = msg.operationId;
