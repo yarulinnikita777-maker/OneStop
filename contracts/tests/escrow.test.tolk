@@ -314,7 +314,10 @@ get fun `test resolver cannot recover more than recorded mismatched funding`() {
     // Use the configured resolver address from this escrow's setup, not an
     // unrelated account, to exercise the resolver authorization branch.
     val state = contract.getEscrowState();
-    val recovery = RecoverMismatchedFunding { operationId: 9001, amount: 400001 };
+    val recovery = RecoverMismatchedFunding {
+        operationId: 9001,
+        amount: 400001,
+    };
     val result = contract.sendAny(state.resolverAddress, recovery.toCell());
     expect(result).toHaveFailedTx({
         from: state.resolverAddress,
