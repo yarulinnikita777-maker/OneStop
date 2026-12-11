@@ -233,7 +233,7 @@ get fun `test non participant cannot open dispute`() {
     });
 }
 
-get fun `test wrong amount cannot fund deal`() {
+get fun `test wrong amount is recorded without funding deal`() {
     val (contract, buyer, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
         queryId: 77,
@@ -242,14 +242,12 @@ get fun `test wrong amount cannot fund deal`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.WrongAmount,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(999999);
 }
 
-get fun `test wrong buyer cannot fund deal`() {
+get fun `test wrong buyer is recorded without funding deal`() {
     val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val impostor = testing.treasury("impostor");
     val message = TransferNotification {
@@ -259,14 +257,12 @@ get fun `test wrong buyer cannot fund deal`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.WrongBuyer,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(1000000);
 }
 
-get fun `test wrong query id cannot fund deal`() {
+get fun `test wrong query id is recorded without funding deal`() {
     val (contract, buyer, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
         queryId: 78,
@@ -275,11 +271,9 @@ get fun `test wrong query id cannot fund deal`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.WrongQueryId,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(1000000);
 }
 
 get fun `test duplicate funding notification is rejected`() {
@@ -303,7 +297,7 @@ get fun `test duplicate funding notification is rejected`() {
     });
 }
 
-get fun `test missing transfer initiator is rejected`() {
+get fun `test missing transfer initiator is recorded without funding deal`() {
     val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
         queryId: 77,
@@ -312,11 +306,9 @@ get fun `test missing transfer initiator is rejected`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.MissingInitiator,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(1000000);
 }
 
 get fun `test seller can open dispute`() {
