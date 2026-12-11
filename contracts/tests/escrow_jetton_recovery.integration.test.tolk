@@ -8,6 +8,7 @@ import "../wrappers/OneStopEscrow.gen"
 import "../vendor/acton-contracts/jetton-v2.1/contracts/messages"
 import "../vendor/acton-contracts/jetton-v2.1/wrappers/JettonMinter.gen"
 import "../vendor/acton-contracts/jetton-v2.1/wrappers/JettonWallet.gen"
+import "../vendor/acton-contracts/jetton-v2.1/wrappers/utils"
 import "../vendor/acton-contracts/jetton-v2.1/tests/test-utils"
 
 type Payload = PayloadInline | PayloadInRef
