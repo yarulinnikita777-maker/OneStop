@@ -1,0 +1,38 @@
+[package]
+name = "onestop-auction-escrow"
+description = "OneStop Auction TON USDT escrow prototype"
+version = "0.1.0"
+license = "UNLICENSED"
+
+[toolchain]
+acton = "1.2.1"
+
+[contracts.OneStopEscrow]
+src = "contracts/OneStopEscrow.tolk"
+depends = []
+
+[lint]
+max-warnings = 0
+
+[fmt]
+width = 100
+
+[import-mappings]
+acton = ".acton"
+gen = "gen"
+
+[contracts.Multisig]
+src = "vendor/acton-contracts/multisig-v2.1/contracts/Multisig.tolk"
+
+[[contracts.Multisig.depends]]
+name = "Order"
+kind = "embed_code"
+function = "orderCompiledCodeLibraryRef"
+
+[contracts.Order]
+src = "vendor/acton-contracts/multisig-v2.1/contracts/Order.tolk"
+depends = []
+
+[contracts.TestRejectingJettonWallet]
+src = "tests/mocks/TestRejectingJettonWallet.tolk"
+depends = []

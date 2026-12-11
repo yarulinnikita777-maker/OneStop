@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: onestop-auction-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: WEBAPP_URL
+        value: https://onestop-auction-miniapp.onrender.com
+      - key: CORS_ORIGINS
+        value: https://onestop-auction-miniapp.onrender.com
+      - key: WEBHOOK_URL
+        value: https://onestop-auction-api.onrender.com/telegram/webhook
+
+  - type: web
+    name: onestop-auction-miniapp
+    runtime: static
+    rootDir: miniapp
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    autoDeploy: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://onestop-auction-api.onrender.com
+      - key: VITE_TON_MANIFEST_URL
+        value: https://onestop-auction-miniapp.onrender.com/tonconnect-manifest.json
