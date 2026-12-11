@@ -300,6 +300,29 @@ get fun `test duplicate funding notification is rejected`() {
     });
 }
 
+get fun `test resolver cannot recover more than recorded mismatched funding`() {
+    val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
+    val mismatch = TransferNotification {
+        queryId: 78,
+        jettonAmount: 400000,
+        transferInitiator: null,
+        forwardPayload: beginCell().endCell().beginParse(),
+    };
+    val recorded = contract.sendAny(jettonWallet.address, mismatch.toCell());
+    expect(recorded).toHaveSuccessfulTx({ to: contract.address });
+
+    // Use the configured resolver address from this escrow's setup, not an
+    // unrelated account, to exercise the resolver authorization branch.
+    val state = contract.getEscrowState();
+    val recovery = RecoverMismatchedFunding { operationId: 9001, amount: 400001 };
+    val result = contract.sendAny(state.resolverAddress, recovery.toCell());
+    expect(result).toHaveFailedTx({
+        from: state.resolverAddress,
+        to: contract.address,
+        exitCode: Errors.ExceedsMismatched,
+    });
+}
+
 get fun `test missing transfer initiator is recorded without funding deal`() {
     val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
