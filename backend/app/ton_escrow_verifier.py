@@ -3,17 +3,28 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable
 
+from app.ton_address import normalize_address, AddressError
+
+MAX_TRACE_DEPTH = 64
+MAX_TRACE_NODES = 10000
+
 
 def _address(value: Any) -> str | None:
+    raw: str | None = None
     if isinstance(value, dict):
         for key in ("address", "raw_form", "value"):
             candidate = value.get(key)
             if isinstance(candidate, str) and candidate.strip():
-                return candidate.strip()
+                raw = candidate.strip()
+                break
+    elif isinstance(value, str) and value.strip():
+        raw = value.strip()
+    if raw is None:
         return None
-    if isinstance(value, str) and value.strip():
-        return value.strip()
-    return None
+    try:
+        return normalize_address(raw)
+    except AddressError:
+        return raw
 
 
 def _identifier(value: Any) -> str | None:
@@ -121,6 +132,7 @@ def verify_escrow_settlement(
     destination_addresses: set[str],
     amount: int,
     query_id: int,
+    require_tx_hashes: bool = False,
 ) -> dict[str, Any] | None:
     """Verify one exact Jetton settlement inside a complete successful TON trace.
 
@@ -144,7 +156,7 @@ def verify_escrow_settlement(
         if isinstance(operation, dict)
         and _identifier(operation.get("trace_id")) == expected_id
     )
-    return find_matching_jetton_settlement(
+    match = find_matching_jetton_settlement(
         matching_trace_operations,
         jetton_master=jetton_master,
         source_addresses=source_addresses,
@@ -152,6 +164,38 @@ def verify_escrow_settlement(
         amount=amount,
         query_id=query_id,
     )
+    if match is None:
+        return None
+    tx_hashes = _collect_transaction_hashes(trace)
+    if require_tx_hashes and not tx_hashes:
+        return None
+    if tx_hashes:
+        op_tx = _identifier(match.get("tx_id") or match.get("transaction_hash"))
+        if op_tx not in tx_hashes:
+            return None
+    return match
+
+
+def _collect_transaction_hashes(trace: dict[str, Any]) -> set[str]:
+    hashes: set[str] = set()
+    scanned = 0
+
+    def walk(node: Any, depth: int = 0) -> None:
+        nonlocal scanned
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or scanned >= MAX_TRACE_NODES:
+            return
+        scanned += 1
+        tx = _transaction_from_trace(node)
+        if tx is not None:
+            h = _identifier(tx.get("hash") or tx.get("id") or tx.get("transaction_id"))
+            if h:
+                hashes.add(h)
+        children = node.get("children", [])
+        if isinstance(children, list):
+            for child in children:
+                walk(child, depth + 1)
+    walk(trace)
+    return hashes
 
 
 def _transaction_from_trace(trace: dict[str, Any]) -> dict[str, Any] | None:
@@ -218,21 +262,33 @@ def verify_finalized_settlement_trace(
 
     seen_accounts: set[str] = set()
     visited = 0
+    account_scan_nodes = 0
+    account_scan_exceeded = False
 
-    def contains_required_account(node: Any) -> bool:
-        if not isinstance(node, dict):
+    def contains_required_account(node: Any, depth: int = 0) -> bool:
+        nonlocal account_scan_nodes, account_scan_exceeded
+        if account_scan_nodes >= MAX_TRACE_NODES:
+            account_scan_exceeded = True
             return False
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH:
+            return False
+        account_scan_nodes += 1
         transaction = _transaction_from_trace(node)
         if transaction is not None and _transaction_account(transaction) in required:
             return True
         children = node.get("children", [])
         if not isinstance(children, list):
             return False
-        return any(contains_required_account(child) for child in children)
+        for child in children:
+            if contains_required_account(child, depth + 1):
+                return True
+            if account_scan_exceeded:
+                return False
+        return False
 
-    def visit(node: dict[str, Any]) -> bool:
+    def visit(node: dict[str, Any], depth: int = 0) -> bool:
         nonlocal visited
-        if not isinstance(node, dict):
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or visited >= MAX_TRACE_NODES:
             return False
         if node.get("emulated") is True or node.get("in_progress") is True:
             return False
@@ -252,7 +308,12 @@ def verify_finalized_settlement_trace(
             return False
         # Ignore optional notification branches that do not contain a required
         # escrow/Jetton-wallet account. Their failure cannot undo recipient credit.
-        relevant_children = [child for child in children if contains_required_account(child)]
+        relevant_children = []
+        for child in children:
+            if contains_required_account(child):
+                relevant_children.append(child)
+            if account_scan_exceeded:
+                return False
 
         child_links: set[tuple[str, str]] = set()
         for child in relevant_children:
@@ -296,7 +357,7 @@ def verify_finalized_settlement_trace(
             seen_accounts.add(account)
 
         visited += 1
-        return all(visit(child) for child in relevant_children)
+        return all(visit(child, depth + 1) for child in relevant_children)
 
     if not visit(trace) or visited == 0:
         return False
