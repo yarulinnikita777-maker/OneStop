@@ -110,6 +110,7 @@ fun setupUnconfiguredEscrow(): (OneStopEscrow, Treasury, Treasury, Treasury, Tre
             mismatchedTotal: 0,
             recoveryOperationId: 0,
             recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
             lastRecoveryOperationId: 0,
         }.toCell(),
     });
@@ -165,6 +166,7 @@ fun setupEscrowWithRejectingJettonWallet(): (
             mismatchedTotal: 0,
             recoveryOperationId: 0,
             recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
             lastRecoveryOperationId: 0,
         }.toCell(),
     });
@@ -860,6 +862,7 @@ fun setupEscrowWithFundingExpiry(fundingExpiresAt: uint32): (
             mismatchedTotal: 0,
             recoveryOperationId: 0,
             recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
             lastRecoveryOperationId: 0,
         }.toCell(),
     });
