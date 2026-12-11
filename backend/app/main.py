@@ -317,7 +317,20 @@ async def lifespan(app):
   pass
  await engine.dispose()
 app=FastAPI(title="OneStop Auction API",version="0.2.0",lifespan=lifespan)
-app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+
+def configured_cors_origins():
+ # Credentialed CORS must never use a wildcard origin. If no explicit list is
+ # configured, allow only the deployed Mini App origin; an explicit wildcard
+ # is a configuration error and fails closed instead of silently widening access.
+ raw=os.getenv("CORS_ORIGINS")
+ if raw is None:
+  raw=os.getenv("WEBAPP_URL","https://onestop-auction-mini-app-production.up.railway.app")
+ origins=[origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+ if not origins or "*" in origins:
+  raise RuntimeError("CORS_ORIGINS must contain explicit origins; wildcard is forbidden with credentials")
+ return origins
+
+app.add_middleware(CORSMiddleware,allow_origins=configured_cors_origins(),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 @app.middleware("http")
 async def posthog_exception_monitoring(request: Request, call_next):
  try:
