@@ -143,7 +143,7 @@ fun beginSettlement(
             sendExcessesTo: contract.getAddress(),
             customPayload: null,
             forwardTonAmount: 1,
-            forwardPayload: beginCell().endCell().beginParse(),
+            forwardPayload: beginCell().storeUint(0, 1).endCell().beginParse(),
         },
     });
     transferMsg.send(
@@ -309,7 +309,7 @@ fun onInternalMessage(in: InMessage) {
                     sendExcessesTo: contract.getAddress(),
                     customPayload: null,
                     forwardTonAmount: 0,
-                    forwardPayload: beginCell().endCell().beginParse(),
+                    forwardPayload: beginCell().storeUint(0, 1).endCell().beginParse(),
                 },
             });
             transferMsg.send(
