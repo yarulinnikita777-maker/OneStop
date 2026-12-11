@@ -21,6 +21,18 @@ width = 100
 acton = ".acton"
 gen = "gen"
 
+[contracts.JettonMinter]
+src = "vendor/acton-contracts/jetton-v2.1/contracts/JettonMinter.tolk"
+
+[[contracts.JettonMinter.depends]]
+name = "JettonWallet"
+kind = "embed_code"
+function = "jettonWalletCompiledCode"
+
+[contracts.JettonWallet]
+src = "vendor/acton-contracts/jetton-v2.1/contracts/JettonWallet.tolk"
+depends = []
+
 [contracts.Multisig]
 src = "vendor/acton-contracts/multisig-v2.1/contracts/Multisig.tolk"
 
