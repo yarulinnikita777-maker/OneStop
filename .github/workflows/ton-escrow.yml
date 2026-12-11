@@ -33,6 +33,8 @@ jobs:
         run: |
           acton wrapper OneStopEscrow -o wrappers/OneStopEscrow.gen.tolk
           acton wrapper TestRejectingJettonWallet -o wrappers/TestRejectingJettonWallet.gen.tolk
+          acton wrapper JettonMinter -o vendor/acton-contracts/jetton-v2.1/wrappers/JettonMinter.gen.tolk
+          acton wrapper JettonWallet -o vendor/acton-contracts/jetton-v2.1/wrappers/JettonWallet.gen.tolk
       - name: Generate multisig wrappers
         working-directory: contracts
         run: |
@@ -44,6 +46,7 @@ jobs:
           acton check --enable-only E001,E002,E004,E031 OneStopEscrow
           acton check --enable-only E001,E002,E004,E031 TestRejectingJettonWallet
           acton check --enable-only E001,E002,E004,E031 tests/escrow.test.tolk
+          acton check --enable-only E001,E002,E004,E031 tests/escrow_jetton_recovery.integration.test.tolk
           acton check --enable-only E001,E002,E004,E031 tests/resolver_multisig.integration.test.tolk
           acton check --enable-only E001,E002,E004,E031 scripts/deploy-resolver.tolk
           acton check --enable-only E001,E002,E004,E031 scripts/deploy-escrow.tolk
