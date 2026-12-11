@@ -163,8 +163,7 @@ fun onBouncedMessage(in: InMessageBounced) {
     // reservation and permit a retry with a fresh operation ID.
     var recovery = lazy storage.recovery.load();
     if (
-        config.expectedJettonWallet != null &&
-        in.senderAddress == config.expectedJettonWallet &&
+        config.expectedJettonWallet != null && in.senderAddress == config.expectedJettonWallet &&
         storage.status == STATUS_RECOVERY_PENDING &&
         bounced.queryId == recovery.recoveryOperationId
     ) {
@@ -222,8 +221,7 @@ fun onInternalMessage(in: InMessage) {
             // The deal remains awaiting funding until a valid funding arrives
             // or a separately authorized recovery is completed.
             if (
-                msg.jettonAmount == storage.expectedAmount &&
-                msg.transferInitiator != null &&
+                msg.jettonAmount == storage.expectedAmount && msg.transferInitiator != null &&
                 msg.transferInitiator == parties.buyerAddress &&
                 msg.queryId == storage.fundingQueryId
             ) {
@@ -276,8 +274,7 @@ fun onInternalMessage(in: InMessage) {
             ) throw Errors.NotAuthorizedRecovery;
             assert (storage.status == STATUS_AWAITING_FUNDING) throw Errors.InvalidState;
             assert (
-                msg.operationId != 0 &&
-                msg.operationId != recovery.lastRecoveryOperationId
+                msg.operationId != 0 && msg.operationId != recovery.lastRecoveryOperationId
             ) throw Errors.ReplayedOperation;
             assert (msg.amount > 0) throw Errors.InvalidAmount;
             if (in.senderAddress == parties.buyerAddress) {
@@ -324,7 +321,9 @@ fun onInternalMessage(in: InMessage) {
 
             assert (in.senderAddress == config.resolverAddress) throw Errors.WrongResolver;
             assert (storage.status == STATUS_RECOVERY_PENDING) throw Errors.InvalidState;
-            assert (msg.operationId == recovery.recoveryOperationId) throw Errors.WrongSettlementOperation;
+            assert (
+                msg.operationId == recovery.recoveryOperationId
+            ) throw Errors.WrongSettlementOperation;
             assert (msg.nonce > settlement.lastDecisionNonce) throw Errors.ReplayedDecision;
             assert (msg.expiresAt >= blockchain.now()) throw Errors.ExpiredDecision;
 
