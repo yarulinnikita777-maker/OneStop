@@ -167,9 +167,10 @@ fun onBouncedMessage(in: InMessageBounced) {
         storage.status == STATUS_RECOVERY_PENDING &&
         bounced.queryId == recovery.recoveryOperationId
     ) {
-        recovery.mismatchedTotal += recovery.recoveryAmount;
+        recovery.mismatchedTotal += recovery.reservedMismatchedAmount;
         recovery.recoveryOperationId = 0;
         recovery.recoveryAmount = 0;
+        recovery.reservedMismatchedAmount = 0;
         storage.recovery = recovery.toCell();
         storage.status = STATUS_AWAITING_FUNDING;
         storage.save();
@@ -286,8 +287,10 @@ fun onInternalMessage(in: InMessage) {
             recovery.recoveryAmount = msg.amount;
             recovery.lastRecoveryOperationId = msg.operationId;
             if (msg.amount <= recovery.mismatchedTotal) {
+                recovery.reservedMismatchedAmount = msg.amount;
                 recovery.mismatchedTotal -= msg.amount;
             } else {
+                recovery.reservedMismatchedAmount = recovery.mismatchedTotal;
                 recovery.mismatchedTotal = 0;
             }
             storage.recovery = recovery.toCell();
@@ -330,6 +333,7 @@ fun onInternalMessage(in: InMessage) {
             settlement.lastDecisionNonce = msg.nonce;
             recovery.recoveryOperationId = 0;
             recovery.recoveryAmount = 0;
+            recovery.reservedMismatchedAmount = 0;
             storage.settlement = settlement.toCell();
             storage.recovery = recovery.toCell();
             storage.status = STATUS_AWAITING_FUNDING;
@@ -506,6 +510,7 @@ get fun get_escrow_state(): EscrowStateReply {
         mismatchedTotal: recovery.mismatchedTotal,
         recoveryOperationId: recovery.recoveryOperationId,
         recoveryAmount: recovery.recoveryAmount,
+        reservedMismatchedAmount: recovery.reservedMismatchedAmount,
         lastRecoveryOperationId: recovery.lastRecoveryOperationId,
     };
 }
@@ -533,6 +538,7 @@ struct EscrowStateReply {
     mismatchedTotal: coins
     recoveryOperationId: uint64
     recoveryAmount: coins
+    reservedMismatchedAmount: coins
     lastRecoveryOperationId: uint64
 }
 
