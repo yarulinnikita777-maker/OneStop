@@ -68,6 +68,24 @@ class DepthGuardTests(unittest.TestCase):
         self.assertFalse(verify_finalized_settlement_trace(
             node, expected_trace_id=TRACE, required_accounts={SRC, DST}))
 
+class WideTraceGuardTests(unittest.TestCase):
+    def test_wide_trace_rejected_when_account_scan_budget_exceeded(self):
+        other = "0:" + "7" * 64
+        children = [
+            {"transaction": tx(other), "children": []}
+            for _ in range(10000)
+        ]
+        children.append({"transaction": tx(DST), "children": []})
+        wide = {
+            "trace_id": TRACE,
+            "transaction": tx(SRC),
+            "out_msgs": [],
+            "children": children,
+        }
+        self.assertFalse(verify_finalized_settlement_trace(
+            wide, expected_trace_id=TRACE, required_accounts={SRC, DST}))
+
+
 class RegistryHardeningTests(unittest.TestCase):
     def payload(self, **kw):
         base = dict(network="testnet", contract_address="0:" + "2" * 64,
