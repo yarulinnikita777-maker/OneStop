@@ -22,6 +22,7 @@ struct EscrowRecoveryStorage {
     mismatchedTotal: coins
     recoveryOperationId: uint64
     recoveryAmount: coins
+    reservedMismatchedAmount: coins
     lastRecoveryOperationId: uint64
 }
 
