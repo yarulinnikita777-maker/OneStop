@@ -379,7 +379,7 @@ get fun `test recovery is rejected after deal is funded`() {
         escrow,
         buyerWallet,
         escrowWallet,
-    ) = setupRealRecoveryEscrow(400_000, 0);
+    ) = setupRealRecoveryEscrow(400_000, DEFAULT_TRANSFER_MSG_VALUE);
     mintTo(minter, deployer, buyer.address, 1_000_000);
     val deposit = buyerWallet.sendAskToTransfer(
         buyer.address,
