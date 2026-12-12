@@ -345,7 +345,16 @@ get fun `test buyer cannot recover more than recorded mismatched funding`() {
 }
 
 get fun `test zero amount recovery is rejected`() {
-    val (_, _, buyer, _, _, escrow, _, _) = setupRealRecoveryEscrow(400_000);
+    val (
+        _,
+        _,
+        buyer,
+        _,
+        _,
+        escrow,
+        _,
+        _,
+    ) = setupRealRecoveryEscrow(400_000);
     val result = escrow.sendAny(
         buyer.address,
         RecoverMismatchedFunding {
