@@ -362,3 +362,37 @@ def verify_finalized_settlement_trace(
     if not visit(trace) or visited == 0:
         return False
     return required.issubset(seen_accounts)
+
+
+def verify_recovery_recipient_transfer(
+    trace: dict[str, Any],
+    operations: Iterable[dict[str, Any]],
+    *,
+    expected_trace_id: str,
+    jetton_master: str,
+    escrow_jetton_wallet: str,
+    buyer_jetton_wallet: str,
+    amount: int,
+    operation_id: int,
+) -> dict[str, Any] | None:
+    """Fail closed unless the exact recovery transfer reached the buyer wallet.
+
+    Recovery confirmation is stricter than generic settlement verification:
+    it requires the escrow Jetton wallet as source, the buyer Jetton wallet as
+    destination, the exact atomic amount and operation ID, and a transaction
+    hash that is present in the finalized recipient-side trace.
+    """
+    if amount <= 0 or operation_id <= 0:
+        return None
+    return verify_escrow_settlement(
+        trace,
+        operations,
+        expected_trace_id=expected_trace_id,
+        required_accounts={escrow_jetton_wallet, buyer_jetton_wallet},
+        jetton_master=jetton_master,
+        source_addresses={escrow_jetton_wallet},
+        destination_addresses={buyer_jetton_wallet},
+        amount=amount,
+        query_id=operation_id,
+        require_tx_hashes=True,
+    )
