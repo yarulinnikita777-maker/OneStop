@@ -6,10 +6,18 @@ on:
       - 'miniapp/**'
       - 'backend/**'
       - '.github/workflows/build.yml'
+      - 'docker-compose.yml'
+      - 'backend/Dockerfile'
+      - 'miniapp/Dockerfile'
+      - '.env.example'
   pull_request:
     paths:
       - 'miniapp/**'
       - 'backend/**'
+      - 'docker-compose.yml'
+      - 'backend/Dockerfile'
+      - 'miniapp/Dockerfile'
+      - '.env.example'
   workflow_dispatch:
 jobs:
   build:
