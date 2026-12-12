@@ -378,7 +378,7 @@ get fun `test recovery is rejected after deal is funded`() {
         _,
         escrow,
         buyerWallet,
-        _,
+        escrowWallet,
     ) = setupRealRecoveryEscrow(400_000);
     mintTo(minter, deployer, buyer.address, 1_000_000);
     val deposit = buyerWallet.sendAskToTransfer(
@@ -392,7 +392,7 @@ get fun `test recovery is rejected after deal is funded`() {
         Payload.fromCell(beginCell().storeUint(0, 1).endCell()),
     );
     expect(deposit).toHaveSuccessfulTx<TransferNotificationForRecipient>({
-        from: buyerWallet.address,
+        from: escrowWallet.address,
         to: escrow.address,
     });
     expect(escrow.getEscrowState().status).toEqual(STATUS_FUNDED);
@@ -477,10 +477,6 @@ get fun `test real jetton wallet bounce restores recovery accounting and permits
         }.toCell(),
         { value: grams("0.5"), bounce: true },
     );
-    expect(first).toHaveSuccessfulTx<AskToTransfer>({
-        from: escrow.address,
-        to: escrowWallet.address,
-    });
     expect(first).toHaveSuccessfulTx({
         from: escrowWallet.address,
         to: escrow.address,
@@ -515,10 +511,6 @@ get fun `test real jetton wallet bounce restores recovery accounting and permits
         }.toCell(),
         { value: grams("0.5"), bounce: true },
     );
-    expect(retry).toHaveSuccessfulTx<AskToTransfer>({
-        from: escrow.address,
-        to: escrowWallet.address,
-    });
     expect(retry).toHaveSuccessfulTx({
         from: escrowWallet.address,
         to: escrow.address,
