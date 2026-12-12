@@ -195,7 +195,6 @@ get fun `test real TEP74 wallet returns mismatched funds to buyer`() {
     expect(buyerWallet.getJettonBalance()).toEqual(buyerBalanceAfterRecovery);
 }
 
-
 fun setupRealRecoveryEscrow(mismatchedTotal: coins): (
     JettonMinter,
     Treasury,
@@ -270,10 +269,22 @@ fun setupRealRecoveryEscrow(mismatchedTotal: coins): (
 }
 
 get fun `test seller cannot recover mismatched funding`() {
-    val (_, _, _, seller, _, escrow, _, _) = setupRealRecoveryEscrow(400_000);
+    val (
+        _,
+        _,
+        _,
+        seller,
+        _,
+        escrow,
+        _,
+        _,
+    ) = setupRealRecoveryEscrow(400_000);
     val result = escrow.sendAny(
         seller.address,
-        RecoverMismatchedFunding { operationId: 9101, amount: 1 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9101,
+            amount: 1,
+        }.toCell(),
     );
     expect(result).toHaveFailedTx({
         from: seller.address,
@@ -283,11 +294,23 @@ get fun `test seller cannot recover mismatched funding`() {
 }
 
 get fun `test outsider cannot recover mismatched funding`() {
-    val (_, _, _, _, _, escrow, _, _) = setupRealRecoveryEscrow(400_000);
+    val (
+        _,
+        _,
+        _,
+        _,
+        _,
+        escrow,
+        _,
+        _,
+    ) = setupRealRecoveryEscrow(400_000);
     val outsider = testing.treasury("recovery-outsider");
     val result = escrow.sendAny(
         outsider.address,
-        RecoverMismatchedFunding { operationId: 9102, amount: 1 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9102,
+            amount: 1,
+        }.toCell(),
     );
     expect(result).toHaveFailedTx({
         from: outsider.address,
@@ -297,10 +320,22 @@ get fun `test outsider cannot recover mismatched funding`() {
 }
 
 get fun `test buyer cannot recover more than recorded mismatched funding`() {
-    val (_, _, buyer, _, _, escrow, _, _) = setupRealRecoveryEscrow(400_000);
+    val (
+        _,
+        _,
+        buyer,
+        _,
+        _,
+        escrow,
+        _,
+        _,
+    ) = setupRealRecoveryEscrow(400_000);
     val result = escrow.sendAny(
         buyer.address,
-        RecoverMismatchedFunding { operationId: 9103, amount: 400_001 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9103,
+            amount: 400_001,
+        }.toCell(),
     );
     expect(result).toHaveFailedTx({
         from: buyer.address,
@@ -313,7 +348,10 @@ get fun `test zero amount recovery is rejected`() {
     val (_, _, buyer, _, _, escrow, _, _) = setupRealRecoveryEscrow(400_000);
     val result = escrow.sendAny(
         buyer.address,
-        RecoverMismatchedFunding { operationId: 9104, amount: 0 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9104,
+            amount: 0,
+        }.toCell(),
     );
     expect(result).toHaveFailedTx({
         from: buyer.address,
@@ -323,8 +361,16 @@ get fun `test zero amount recovery is rejected`() {
 }
 
 get fun `test recovery is rejected after deal is funded`() {
-    val (minter, deployer, buyer, _, _, escrow, buyerWallet, _) =
-        setupRealRecoveryEscrow(400_000);
+    val (
+        minter,
+        deployer,
+        buyer,
+        _,
+        _,
+        escrow,
+        buyerWallet,
+        _,
+    ) = setupRealRecoveryEscrow(400_000);
     mintTo(minter, deployer, buyer.address, 1_000_000);
     val deposit = buyerWallet.sendAskToTransfer(
         buyer.address,
@@ -344,7 +390,10 @@ get fun `test recovery is rejected after deal is funded`() {
 
     val result = escrow.sendAny(
         buyer.address,
-        RecoverMismatchedFunding { operationId: 9105, amount: 1 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9105,
+            amount: 1,
+        }.toCell(),
     );
     expect(result).toHaveFailedTx({
         from: buyer.address,
@@ -354,8 +403,16 @@ get fun `test recovery is rejected after deal is funded`() {
 }
 
 get fun `test zero forward ton amount does not create a recovery notification`() {
-    val (minter, deployer, buyer, _, _, escrow, buyerWallet, escrowWallet) =
-        setupRealRecoveryEscrow(0);
+    val (
+        minter,
+        deployer,
+        buyer,
+        _,
+        _,
+        escrow,
+        buyerWallet,
+        escrowWallet,
+    ) = setupRealRecoveryEscrow(0);
     mintTo(minter, deployer, buyer.address, 500_000);
     val deposit = buyerWallet.sendAskToTransfer(
         buyer.address,
@@ -377,7 +434,10 @@ get fun `test zero forward ton amount does not create a recovery notification`()
 
     val recovery = escrow.sendAny(
         buyer.address,
-        RecoverMismatchedFunding { operationId: 9106, amount: 1 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9106,
+            amount: 1,
+        }.toCell(),
     );
     expect(recovery).toHaveFailedTx({
         from: buyer.address,
@@ -387,14 +447,25 @@ get fun `test zero forward ton amount does not create a recovery notification`()
 }
 
 get fun `test real jetton wallet bounce restores recovery accounting and permits a fresh retry id`() {
-    val (_, _, _, _, resolver, escrow, _, escrowWallet) =
-        setupRealRecoveryEscrow(400_000);
+    val (
+        _,
+        _,
+        _,
+        _,
+        resolver,
+        escrow,
+        _,
+        escrowWallet,
+    ) = setupRealRecoveryEscrow(400_000);
 
     // The accounting reservation exists, but the real escrow Jetton wallet has
     // no tokens. Its insufficient-balance failure must bounce back to escrow.
     val first = escrow.sendAny(
         resolver.address,
-        RecoverMismatchedFunding { operationId: 9201, amount: 400_000 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9201,
+            amount: 400_000,
+        }.toCell(),
         { value: grams("0.5"), bounce: true },
     );
     expect(first).toHaveSuccessfulTx<AskToTransfer>({
@@ -416,7 +487,10 @@ get fun `test real jetton wallet bounce restores recovery accounting and permits
 
     val replay = escrow.sendAny(
         resolver.address,
-        RecoverMismatchedFunding { operationId: 9201, amount: 400_000 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9201,
+            amount: 400_000,
+        }.toCell(),
     );
     expect(replay).toHaveFailedTx({
         from: resolver.address,
@@ -426,7 +500,10 @@ get fun `test real jetton wallet bounce restores recovery accounting and permits
 
     val retry = escrow.sendAny(
         resolver.address,
-        RecoverMismatchedFunding { operationId: 9202, amount: 400_000 }.toCell(),
+        RecoverMismatchedFunding {
+            operationId: 9202,
+            amount: 400_000,
+        }.toCell(),
         { value: grams("0.5"), bounce: true },
     );
     expect(retry).toHaveSuccessfulTx<AskToTransfer>({
