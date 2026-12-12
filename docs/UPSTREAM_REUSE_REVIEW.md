@@ -9,6 +9,8 @@ This review records source-level checks before any third-party contract is copie
 | Candidate | What it provides | Reuse decision |
 |---|---|---|
 | [Webdom Tolk contracts](https://github.com/webdom-market/webdom-contracts) | Single/multiple TON and Jetton English auctions, anti-sniping, prior-bid refunds, finalization and TypeScript wrappers/tests | Do not copy or vendor yet: GitHub reports no repository license, and package.json has no license declaration. Review admin upgrade/withdraw permissions and bounce/refund behavior before reconsidering. |
+| [Getgems NFT contracts](https://github.com/getgems-io/nft-contracts) | MIT-licensed TON NFT marketplace and auction contracts with tests | Reusable only if OneStop moves to NFT custody. Current implementation is FunC/NFT-specific, not a general auction for catalogue lots or a Jetton escrow replacement. |
+
 | [ENACT Protocol](https://github.com/ENACT-protocol/enact-protocol) | Per-job TON/Jetton escrow with client/provider/evaluator roles, timeout, cancel/refund and payout | MIT repository license is present, but this is a job escrow, not an auction. Do not transplant its contract into OneStop without a separate design review. |
 | [TON Acton reference contracts](https://github.com/ton-blockchain/acton-contracts) | Official Tolk Jetton v2.1 and Multisig v2.1 reference implementations | Already pinned and exercised by OneStop CI at `contracts/vendor/acton-contracts`; retain as the canonical token-wallet and multisig references. |
 
