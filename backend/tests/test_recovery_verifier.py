@@ -6,6 +6,8 @@ MASTER = "0:" + "1" * 64
 ESCROW_WALLET = "0:" + "2" * 64
 BUYER_WALLET = "0:" + "3" * 64
 OTHER_WALLET = "0:" + "4" * 64
+ESCROW_OWNER = "0:" + "5" * 64
+BUYER_OWNER = "0:" + "6" * 64
 TRACE_ID = "ab" * 32
 TX_HASH = "cd" * 32
 MESSAGE_HASH = "ef" * 32
@@ -67,7 +69,9 @@ def verify(trace=None, operations=None, **changes):
         "expected_trace_id": TRACE_ID,
         "jetton_master": MASTER,
         "escrow_jetton_wallet": ESCROW_WALLET,
+        "escrow_owner": ESCROW_OWNER,
         "buyer_jetton_wallet": BUYER_WALLET,
+        "buyer_owner": BUYER_OWNER,
         "amount": 400_000,
         "operation_id": 9202,
     }
@@ -82,6 +86,9 @@ def verify(trace=None, operations=None, **changes):
 class RecoveryRecipientVerificationTests(unittest.TestCase):
     def test_accepts_exact_finalized_transfer_to_buyer_wallet(self):
         self.assertIsNotNone(verify())
+
+    def test_accepts_tonapi_owner_address_representation(self):
+        self.assertIsNotNone(verify(operations=[make_operation(source=ESCROW_OWNER, destination=BUYER_OWNER)]))
 
     def test_rejects_wrong_recipient_wallet(self):
         self.assertIsNone(verify(operations=[make_operation(destination=OTHER_WALLET)]))

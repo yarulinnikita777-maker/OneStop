@@ -688,7 +688,9 @@ async def verify_deal_escrow_recovery(
    expected_trace_id=trace_id,
    jetton_master=row.jetton_master_address,
    escrow_jetton_wallet=escrow_wallet,
+   escrow_owner=escrow_owner,
    buyer_jetton_wallet=buyer_wallet,
+   buyer_owner=buyer_owner,
    amount=payload.amount_atomic,
    operation_id=payload.operation_id,
   )
