@@ -610,14 +610,23 @@ async def verify_deal_escrow_recovery(
   configured_master=ton_raw_address(os.getenv("TON_ESCROW_TESTNET_USDT_MASTER_ADDRESS",""))
   registered_master=ton_raw_address(row.jetton_master_address)
   escrow_wallet=ton_raw_address(row.jetton_wallet_address)
+  escrow_owner=ton_raw_address(row.contract_address)
   buyer_owner=ton_raw_address(row.buyer_address)
   if not configured_master or registered_master!=configured_master:
    raise HTTPException(409,"Registered Jetton master does not match the configured testnet USDT master")
-  if not escrow_wallet or not buyer_owner:
-   raise HTTPException(409,"Registered escrow wallet or buyer address is invalid")
+  if not escrow_wallet or not escrow_owner or not buyer_owner:
+   raise HTTPException(409,"Registered escrow wallet, escrow contract, or buyer address is invalid")
 
   trace_id=payload.trace_id.lower()
   try:
+   escrow_wallet_result=await tonapi_get_method(row.jetton_master_address,"get_wallet_address",[escrow_owner])
+   escrow_wallet_decoded=escrow_wallet_result.get("decoded") or {}
+   escrow_wallet_value=None
+   if isinstance(escrow_wallet_decoded,dict):
+    escrow_wallet_value=escrow_wallet_decoded.get("jetton_wallet_address") or escrow_wallet_decoded.get("wallet_address")
+   derived_escrow_wallet=ton_raw_address(escrow_wallet_value) or ton_raw_address(tonapi_stack_address(escrow_wallet_result,0))
+   if derived_escrow_wallet!=escrow_wallet:
+    raise HTTPException(409,"Registered escrow Jetton wallet is not derived from this escrow contract and master")
    wallet_result=await tonapi_get_method(row.jetton_master_address,"get_wallet_address",[buyer_owner])
    decoded=wallet_result.get("decoded") or {}
    buyer_wallet_value=None
@@ -667,6 +676,8 @@ async def verify_deal_escrow_recovery(
     if before_lt is not None and next_cursor>=before_lt:
      raise ValueError("TONAPI Jetton history cursor did not move backwards")
     before_lt=next_cursor
+  except HTTPException:
+   raise
   except Exception as exc:
    print(f"TONAPI recovery verification unavailable: {type(exc).__name__}")
    raise HTTPException(503,"Blockchain recovery verification is temporarily unavailable. No confirmation was produced.") from exc
