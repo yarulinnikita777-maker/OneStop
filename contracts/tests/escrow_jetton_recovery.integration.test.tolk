@@ -111,6 +111,62 @@ get fun `test real TEP74 wallet returns mismatched funds to buyer`() {
     expect(buyerWallet.getJettonBalance()).toEqual(mismatchAmount);
     expect(escrow.getEscrowState().status).toEqual(STATUS_RECOVERY_PENDING);
 
+    val wrongSender = escrow.sendAny(
+        seller.address,
+        ConfirmRecovery {
+            operationId: 9001,
+            nonce: 1,
+            expiresAt: blockchain.now() + 60,
+        }.toCell(),
+    );
+    expect(wrongSender).toHaveFailedTx({
+        from: seller.address,
+        to: escrow.address,
+        exitCode: Errors.WrongResolver,
+    });
+
+    val wrongOperation = escrow.sendAny(
+        resolver.address,
+        ConfirmRecovery {
+            operationId: 9002,
+            nonce: 1,
+            expiresAt: blockchain.now() + 60,
+        }.toCell(),
+    );
+    expect(wrongOperation).toHaveFailedTx({
+        from: resolver.address,
+        to: escrow.address,
+        exitCode: Errors.WrongSettlementOperation,
+    });
+
+    val expired = escrow.sendAny(
+        resolver.address,
+        ConfirmRecovery {
+            operationId: 9001,
+            nonce: 1,
+            expiresAt: blockchain.now() - 1,
+        }.toCell(),
+    );
+    expect(expired).toHaveFailedTx({
+        from: resolver.address,
+        to: escrow.address,
+        exitCode: Errors.ExpiredDecision,
+    });
+
+    val replayedNonce = escrow.sendAny(
+        resolver.address,
+        ConfirmRecovery {
+            operationId: 9001,
+            nonce: 0,
+            expiresAt: blockchain.now() + 60,
+        }.toCell(),
+    );
+    expect(replayedNonce).toHaveFailedTx({
+        from: resolver.address,
+        to: escrow.address,
+        exitCode: Errors.ReplayedDecision,
+    });
+
     val confirmed = escrow.sendAny(
         resolver.address,
         ConfirmRecovery {
@@ -122,6 +178,21 @@ get fun `test real TEP74 wallet returns mismatched funds to buyer`() {
     expect(confirmed).toHaveSuccessfulTx({ to: escrow.address });
     expect(escrow.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
     expect(escrow.getEscrowState().recoveryOperationId).toEqual(0);
+
+    // A confirmed recovery is idempotent: replaying the original operation
+    // cannot credit the buyer a second time.
+    val buyerBalanceAfterRecovery = buyerWallet.getJettonBalance();
+    val replayedRecovery = escrow.sendAny(
+        buyer.address,
+        recovery.toCell(),
+        { value: grams("0.5") },
+    );
+    expect(replayedRecovery).toHaveFailedTx({
+        from: buyer.address,
+        to: escrow.address,
+        exitCode: Errors.ReplayedOperation,
+    });
+    expect(buyerWallet.getJettonBalance()).toEqual(buyerBalanceAfterRecovery);
 }
 
 
