@@ -55,10 +55,12 @@ jobs:
       - name: Run OneStop escrow and integration sandbox tests
         working-directory: contracts
         run: acton test tests --backtrace full
-      - name: Run upstream Multisig V2.1 regression suite (pinned Acton 1.2.1)
+      - name: Align upstream package with project Acton 1.2.1 toolchain
         working-directory: contracts/vendor/acton-contracts
-        run: |
-          acton test multisig-v2.1
+        run: sed -i 's/acton = "1.2.0"/acton = "1.2.1"/' Acton.toml
+      - name: Run upstream Multisig V2.1 regression suite
+        working-directory: contracts/vendor/acton-contracts
+        run: acton test multisig-v2.1
       - name: Run upstream Jetton V2.1 regression suite (pinned Acton 1.2.1)
         working-directory: contracts/vendor/acton-contracts
         run: acton test jetton-v2.1/tests

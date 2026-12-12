@@ -99,8 +99,7 @@ acton check --enable-only E001,E002,E004,E031 tests/escrow_jetton_recovery.integ
 acton check --enable-only E001,E002,E004,E031 tests/resolver_multisig.integration.test.tolk
 acton fmt --check contracts tests scripts
 acton test tests --backtrace full
-(cd vendor/acton-contracts && acton test multisig-v2.1)
-(cd vendor/acton-contracts && acton test jetton-v2.1/tests)
+(cd vendor/acton-contracts && sed -i 's/acton = "1.2.0"/acton = "1.2.1"/' Acton.toml && acton test multisig-v2.1 && acton test jetton-v2.1/tests)
 ```
 
 CI runs all OneStop contract tests and both pinned upstream regression suites under the repository's Acton 1.2.1 toolchain. The upstream source is MIT-licensed; see its own LICENSE file in the submodule.
