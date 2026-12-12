@@ -11,6 +11,7 @@ contract OneStopEscrow {
     description: "Per-deal USDT Jetton escrow with guarded settlement initiation"
     incomingMessages: AllowedMessage
     storage: EscrowStorage
+    emittedEvents: RecoveryInitiated
 }
 
 type AllowedMessage =
@@ -64,6 +65,13 @@ struct (0x4f53430a) ConfirmRecovery {
     operationId: uint64
     nonce: uint64
     expiresAt: uint32
+}
+
+/// Off-chain audit event emitted when an accounted mismatched-funding refund is initiated.
+struct (0x4f53430b) RecoveryInitiated {
+    operationId: uint64
+    amount: coins
+    recipient: address
 }
 
 struct (0x4f534305) ResolverDecision {
@@ -315,6 +323,14 @@ fun onInternalMessage(in: InMessage) {
             transferMsg.send(
                 SEND_MODE_CARRY_ALL_REMAINING_MESSAGE_VALUE | SEND_MODE_BOUNCE_ON_ACTION_FAIL,
             );
+            createExternalLogMessage({
+                dest: createAddressNone(),
+                body: RecoveryInitiated {
+                    operationId: msg.operationId,
+                    amount: msg.amount,
+                    recipient: parties.buyerAddress,
+                },
+            }).send(SEND_MODE_REGULAR);
         }
 
         ConfirmRecovery => {
