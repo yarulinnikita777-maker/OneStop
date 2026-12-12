@@ -40,6 +40,13 @@ fun setupEscrow(status: uint8): (OneStopEscrow, Treasury, Treasury, Treasury) {
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
         }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
+            lastRecoveryOperationId: 0,
+        }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
     expect(deployed).toHaveSuccessfulDeploy({ to: contract.address });
@@ -99,6 +106,13 @@ fun setupUnconfiguredEscrow(): (OneStopEscrow, Treasury, Treasury, Treasury, Tre
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
         }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
+            lastRecoveryOperationId: 0,
+        }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
     expect(deployed).toHaveSuccessfulDeploy({ to: contract.address });
@@ -147,6 +161,13 @@ fun setupEscrowWithRejectingJettonWallet(): (
             settlementAction: 0,
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
+        }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
+            lastRecoveryOperationId: 0,
         }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });
@@ -215,7 +236,7 @@ get fun `test non participant cannot open dispute`() {
     });
 }
 
-get fun `test wrong amount cannot fund deal`() {
+get fun `test wrong amount is recorded without funding deal`() {
     val (contract, buyer, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
         queryId: 77,
@@ -224,14 +245,12 @@ get fun `test wrong amount cannot fund deal`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.WrongAmount,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(999999);
 }
 
-get fun `test wrong buyer cannot fund deal`() {
+get fun `test wrong buyer is recorded without funding deal`() {
     val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val impostor = testing.treasury("impostor");
     val message = TransferNotification {
@@ -241,14 +260,12 @@ get fun `test wrong buyer cannot fund deal`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.WrongBuyer,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(1000000);
 }
 
-get fun `test wrong query id cannot fund deal`() {
+get fun `test wrong query id is recorded without funding deal`() {
     val (contract, buyer, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
         queryId: 78,
@@ -257,11 +274,9 @@ get fun `test wrong query id cannot fund deal`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.WrongQueryId,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(1000000);
 }
 
 get fun `test duplicate funding notification is rejected`() {
@@ -285,7 +300,33 @@ get fun `test duplicate funding notification is rejected`() {
     });
 }
 
-get fun `test missing transfer initiator is rejected`() {
+get fun `test resolver cannot recover more than recorded mismatched funding`() {
+    val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
+    val mismatch = TransferNotification {
+        queryId: 78,
+        jettonAmount: 400000,
+        transferInitiator: null,
+        forwardPayload: beginCell().endCell().beginParse(),
+    };
+    val recorded = contract.sendAny(jettonWallet.address, mismatch.toCell());
+    expect(recorded).toHaveSuccessfulTx({ to: contract.address });
+
+    // Use the configured resolver address from this escrow's setup, not an
+    // unrelated account, to exercise the resolver authorization branch.
+    val state = contract.getEscrowState();
+    val recovery = RecoverMismatchedFunding {
+        operationId: 9001,
+        amount: 400001,
+    };
+    val result = contract.sendAny(state.resolverAddress, recovery.toCell());
+    expect(result).toHaveFailedTx({
+        from: state.resolverAddress,
+        to: contract.address,
+        exitCode: Errors.ExceedsMismatched,
+    });
+}
+
+get fun `test missing transfer initiator is recorded without funding deal`() {
     val (contract, _, _, jettonWallet) = setupEscrow(STATUS_AWAITING_FUNDING);
     val message = TransferNotification {
         queryId: 77,
@@ -294,11 +335,9 @@ get fun `test missing transfer initiator is rejected`() {
         forwardPayload: beginCell().endCell().beginParse(),
     };
     val result = contract.sendAny(jettonWallet.address, message.toCell());
-    expect(result).toHaveFailedTx({
-        from: jettonWallet.address,
-        to: contract.address,
-        exitCode: Errors.MissingInitiator,
-    });
+    expect(result).toHaveSuccessfulTx({ from: jettonWallet.address, to: contract.address });
+    expect(contract.getEscrowState().status).toEqual(STATUS_AWAITING_FUNDING);
+    expect(contract.getEscrowState().mismatchedTotal).toEqual(1000000);
 }
 
 get fun `test seller can open dispute`() {
@@ -844,6 +883,13 @@ fun setupEscrowWithFundingExpiry(fundingExpiresAt: uint32): (
             settlementAction: 0,
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
+        }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
+            lastRecoveryOperationId: 0,
         }.toCell(),
     });
     val deployed = contract.deploy(deployer.address, { value: grams("1") });

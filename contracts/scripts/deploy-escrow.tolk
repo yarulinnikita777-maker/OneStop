@@ -94,6 +94,13 @@ fun main() {
             settlementOriginStatus: 0,
             lastDecisionNonce: 0,
         }.toCell(),
+        recovery: EscrowRecoveryStorage {
+            mismatchedTotal: 0,
+            recoveryOperationId: 0,
+            recoveryAmount: 0,
+            reservedMismatchedAmount: 0,
+            lastRecoveryOperationId: 0,
+        }.toCell(),
     });
 
     if (!scripts.isContractDeployed(escrow.address)) {

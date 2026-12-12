@@ -11,6 +11,7 @@ contract OneStopEscrow {
     description: "Per-deal USDT Jetton escrow with guarded settlement initiation"
     incomingMessages: AllowedMessage
     storage: EscrowStorage
+    emittedEvents: RecoveryInitiated
 }
 
 type AllowedMessage =
@@ -23,6 +24,8 @@ type AllowedMessage =
     | ResolverDecision
     | ResolverSettlementFailure
     | ConfigureJettonWallet
+    | RecoverMismatchedFunding
+    | ConfirmRecovery
 
 struct (0x7362d09c) TransferNotification {
     queryId: uint64
@@ -51,6 +54,24 @@ struct (0x4f534304) AcceptCancellation {
 
 struct (0x4f534306) ConfigureJettonWallet {
     jettonWalletAddress: address
+}
+
+struct (0x4f534309) RecoverMismatchedFunding {
+    operationId: uint64
+    amount: coins
+}
+
+struct (0x4f53430a) ConfirmRecovery {
+    operationId: uint64
+    nonce: uint64
+    expiresAt: uint32
+}
+
+/// Off-chain audit event emitted when an accounted mismatched-funding refund is initiated.
+struct (0x4f53430b) RecoveryInitiated {
+    operationId: uint64
+    amount: coins
+    recipient: address
 }
 
 struct (0x4f534305) ResolverDecision {
@@ -93,6 +114,7 @@ const ACTION_REFUND = 2
 const STATUS_PAYOUT_PENDING = 3
 const STATUS_REFUND_PENDING = 4
 const STATUS_EXPIRED_FUNDED = 5
+const STATUS_RECOVERY_PENDING = 6
 
 fun beginSettlement(
     mutate storage: EscrowStorage,
@@ -129,7 +151,7 @@ fun beginSettlement(
             sendExcessesTo: contract.getAddress(),
             customPayload: null,
             forwardTonAmount: 1,
-            forwardPayload: beginCell().endCell().beginParse(),
+            forwardPayload: beginCell().storeUint(0, 1).endCell().beginParse(),
         },
     });
     transferMsg.send(
@@ -143,6 +165,25 @@ fun onBouncedMessage(in: InMessageBounced) {
     var storage = lazy EscrowStorage.load();
     var settlement = lazy storage.settlement.load();
     val config = lazy storage.configuration.load();
+
+    // A bounced recovery transfer proves that the escrow Jetton wallet
+    // rejected the request before debiting its balance. Restore the accounting
+    // reservation and permit a retry with a fresh operation ID.
+    var recovery = lazy storage.recovery.load();
+    if (
+        config.expectedJettonWallet != null && in.senderAddress == config.expectedJettonWallet &&
+        storage.status == STATUS_RECOVERY_PENDING &&
+        bounced.queryId == recovery.recoveryOperationId
+    ) {
+        recovery.mismatchedTotal += recovery.reservedMismatchedAmount;
+        recovery.recoveryOperationId = 0;
+        recovery.recoveryAmount = 0;
+        recovery.reservedMismatchedAmount = 0;
+        storage.recovery = recovery.toCell();
+        storage.status = STATUS_AWAITING_FUNDING;
+        storage.save();
+        return;
+    }
 
     // Only the initial request bounce from our configured Jetton wallet proves
     // that the transfer request itself was rejected. A downstream recipient
@@ -181,16 +222,26 @@ fun onInternalMessage(in: InMessage) {
             val config = lazy storage.configuration.load();
             assert (config.expectedJettonWallet != null) throw Errors.WalletNotConfigured;
             assert (in.senderAddress == config.expectedJettonWallet) throw Errors.WrongJettonWallet;
-            assert (msg.jettonAmount == storage.expectedAmount) throw Errors.WrongAmount;
-            assert (msg.transferInitiator != null) throw Errors.MissingInitiator;
-            assert (msg.transferInitiator == parties.buyerAddress) throw Errors.WrongBuyer;
-            assert (msg.queryId == storage.fundingQueryId) throw Errors.WrongQueryId;
             assert (storage.status == STATUS_AWAITING_FUNDING) throw Errors.InvalidState;
+            var recovery = lazy storage.recovery.load();
 
-            storage.status = blockchain.now() > storage.fundingExpiresAt
-                ? STATUS_EXPIRED_FUNDED
-                : STATUS_FUNDED;
-            storage.fundedQueryId = msg.queryId;
+            // Path A: a genuine notification from the configured wallet is
+            // recorded even when amount/initiator/query ID do not match.
+            // The deal remains awaiting funding until a valid funding arrives
+            // or a separately authorized recovery is completed.
+            if (
+                msg.jettonAmount == storage.expectedAmount && msg.transferInitiator != null &&
+                msg.transferInitiator == parties.buyerAddress &&
+                msg.queryId == storage.fundingQueryId
+            ) {
+                storage.status = blockchain.now() > storage.fundingExpiresAt
+                    ? STATUS_EXPIRED_FUNDED
+                    : STATUS_FUNDED;
+                storage.fundedQueryId = msg.queryId;
+            } else {
+                recovery.mismatchedTotal += msg.jettonAmount;
+                storage.recovery = recovery.toCell();
+            }
             storage.save();
         }
 
@@ -217,6 +268,92 @@ fun onInternalMessage(in: InMessage) {
             assert (config.expectedJettonWallet == null) throw Errors.WalletAlreadyConfigured;
             config.expectedJettonWallet = msg.jettonWalletAddress;
             storage.configuration = config.toCell();
+            storage.save();
+        }
+
+        RecoverMismatchedFunding => {
+            var storage = lazy EscrowStorage.load();
+            var recovery = lazy storage.recovery.load();
+            val config = lazy storage.configuration.load();
+            val parties = lazy storage.parties.load();
+
+            assert (
+                in.senderAddress == parties.buyerAddress ||
+                in.senderAddress == config.resolverAddress
+            ) throw Errors.NotAuthorizedRecovery;
+            assert (storage.status == STATUS_AWAITING_FUNDING) throw Errors.InvalidState;
+            assert (
+                msg.operationId != 0 && msg.operationId != recovery.lastRecoveryOperationId
+            ) throw Errors.ReplayedOperation;
+            assert (msg.amount > 0) throw Errors.InvalidAmount;
+            // Recovery may return only tokens explicitly accounted as mismatched
+            // funding. Resolver authorization does not permit spending unrelated
+            // escrow balance or the amount reserved for a valid deal.
+            assert (msg.amount <= recovery.mismatchedTotal) throw Errors.ExceedsMismatched;
+            assert (config.expectedJettonWallet != null) throw Errors.WalletNotConfigured;
+
+            recovery.recoveryOperationId = msg.operationId;
+            recovery.recoveryAmount = msg.amount;
+            recovery.lastRecoveryOperationId = msg.operationId;
+            if (msg.amount <= recovery.mismatchedTotal) {
+                recovery.reservedMismatchedAmount = msg.amount;
+                recovery.mismatchedTotal -= msg.amount;
+            } else {
+                recovery.reservedMismatchedAmount = recovery.mismatchedTotal;
+                recovery.mismatchedTotal = 0;
+            }
+            storage.recovery = recovery.toCell();
+            storage.status = STATUS_RECOVERY_PENDING;
+            storage.save();
+
+            val transferMsg = createMessage({
+                bounce: BounceMode.Only256BitsOfBody,
+                dest: config.expectedJettonWallet,
+                value: 0,
+                body: JettonTransferRequest {
+                    queryId: msg.operationId,
+                    jettonAmount: msg.amount,
+                    transferRecipient: parties.buyerAddress,
+                    sendExcessesTo: contract.getAddress(),
+                    customPayload: null,
+                    forwardTonAmount: 0,
+                    forwardPayload: beginCell().storeUint(0, 1).endCell().beginParse(),
+                },
+            });
+            transferMsg.send(
+                SEND_MODE_CARRY_ALL_REMAINING_MESSAGE_VALUE | SEND_MODE_BOUNCE_ON_ACTION_FAIL,
+            );
+            createExternalLogMessage({
+                dest: createAddressNone(),
+                body: RecoveryInitiated {
+                    operationId: msg.operationId,
+                    amount: msg.amount,
+                    recipient: parties.buyerAddress,
+                },
+            }).send(SEND_MODE_REGULAR);
+        }
+
+        ConfirmRecovery => {
+            var storage = lazy EscrowStorage.load();
+            var recovery = lazy storage.recovery.load();
+            var settlement = lazy storage.settlement.load();
+            val config = lazy storage.configuration.load();
+
+            assert (in.senderAddress == config.resolverAddress) throw Errors.WrongResolver;
+            assert (storage.status == STATUS_RECOVERY_PENDING) throw Errors.InvalidState;
+            assert (
+                msg.operationId == recovery.recoveryOperationId
+            ) throw Errors.WrongSettlementOperation;
+            assert (msg.nonce > settlement.lastDecisionNonce) throw Errors.ReplayedDecision;
+            assert (msg.expiresAt >= blockchain.now()) throw Errors.ExpiredDecision;
+
+            settlement.lastDecisionNonce = msg.nonce;
+            recovery.recoveryOperationId = 0;
+            recovery.recoveryAmount = 0;
+            recovery.reservedMismatchedAmount = 0;
+            storage.settlement = settlement.toCell();
+            storage.recovery = recovery.toCell();
+            storage.status = STATUS_AWAITING_FUNDING;
             storage.save();
         }
 
@@ -366,6 +503,7 @@ get fun get_escrow_state(): EscrowStateReply {
     val parties = lazy storage.parties.load();
     val config = lazy storage.configuration.load();
     val settlement = lazy storage.settlement.load();
+    val recovery = lazy storage.recovery.load();
     return {
         dealId: storage.dealId,
         buyerAddress: parties.buyerAddress,
@@ -386,6 +524,11 @@ get fun get_escrow_state(): EscrowStateReply {
         settlementAction: settlement.settlementAction,
         settlementOriginStatus: settlement.settlementOriginStatus,
         lastDecisionNonce: settlement.lastDecisionNonce,
+        mismatchedTotal: recovery.mismatchedTotal,
+        recoveryOperationId: recovery.recoveryOperationId,
+        recoveryAmount: recovery.recoveryAmount,
+        reservedMismatchedAmount: recovery.reservedMismatchedAmount,
+        lastRecoveryOperationId: recovery.lastRecoveryOperationId,
     };
 }
 
@@ -409,6 +552,11 @@ struct EscrowStateReply {
     settlementAction: uint8
     settlementOriginStatus: uint8
     lastDecisionNonce: uint64
+    mismatchedTotal: coins
+    recoveryOperationId: uint64
+    recoveryAmount: coins
+    reservedMismatchedAmount: coins
+    lastRecoveryOperationId: uint64
 }
 
 const STATUS_AWAITING_FUNDING = 0
@@ -440,4 +588,7 @@ enum Errors {
     WalletNotConfigured = 721
     WalletAlreadyConfigured = 722
     WrongSettlementOperation = 723
+    NotAuthorizedRecovery = 724
+    InvalidAmount = 725
+    ExceedsMismatched = 726
 }

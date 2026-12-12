@@ -2,6 +2,26 @@
 
 This folder is an isolated Acton/Tolk contract project for OneStop Auction.
 
+## Upstream reference implementations
+
+The project pins the official TON reference contracts as a Git submodule:
+- Repository: https://github.com/ton-blockchain/acton-contracts
+- Pinned revision: `d721c3179696b453a9490fcfd2f30770f8c234b4`
+- License: MIT (upstream)
+
+The pinned source is used directly by the Acton build and emulator tests:
+- `jetton-v2.1`: official TEP-74/TEP-89 Jetton minter and wallet implementation, including wallet-balance debit/restore and bounce handling.
+- `multisig-v2.1`: official threshold multisig and order contracts, including distinct signer approvals, sequence numbers, expiration, and one-time execution.
+- OneStop's integration tests exercise the official Jetton wallet in the recovery flow and the official 2-of-3 multisig in resolver authorization.
+
+Initialize the source after cloning this repository:
+
+```sh
+git submodule update --init --recursive
+```
+
+Do not silently upgrade the pinned revision. Review upstream changes, update the pin deliberately, and run both upstream regression suites plus all OneStop tests.
+
 ## Current implementation boundary
 
 The current source is a **settlement-initiation prototype**:
@@ -27,12 +47,12 @@ These scripts are manual. Run them only after configuring Acton for TON Testnet.
 3. Deploy and configure an escrow for one deal:
 
 ```sh
-MSIG_ADDRESS=<deployed resolver address> \
-ARBITER_1_ADDRESS=<arbiter 1> ARBITER_2_ADDRESS=<arbiter 2> ARBITER_3_ADDRESS=<arbiter 3> \
-USDT_MASTER_ADDRESS=<verified TON Testnet Jetton master> \
-ESCROW_BUYER_ADDRESS=<buyer wallet> ESCROW_SELLER_ADDRESS=<seller wallet> \
-ESCROW_DEAL_ID=1 ESCROW_AMOUNT_ATOMIC=25000000 ESCROW_FUNDING_QUERY_ID=1001 \
-ESCROW_FUNDING_EXPIRES_AT=$(($(date +%s)+1800)) \
+MSIG_ADDRESS=<deployed resolver address> \\
+ARBITER_1_ADDRESS=<arbiter 1> ARBITER_2_ADDRESS=<arbiter 2> ARBITER_3_ADDRESS=<arbiter 3> \\
+USDT_MASTER_ADDRESS=<verified TON Testnet Jetton master> \\
+ESCROW_BUYER_ADDRESS=<buyer wallet> ESCROW_SELLER_ADDRESS=<seller wallet> \\
+ESCROW_DEAL_ID=1 ESCROW_AMOUNT_ATOMIC=25000000 ESCROW_FUNDING_QUERY_ID=1001 \\
+ESCROW_FUNDING_EXPIRES_AT=$(($(date +%s)+1800)) \\
 acton script scripts/deploy-escrow.tolk --net testnet
 ```
 
@@ -41,50 +61,48 @@ The script verifies that the resolver has threshold 2 and three signers, deploys
 4. To propose a dispute decision, set `ESCROW_ACTION=1` for seller payout or `ESCROW_ACTION=2` for buyer refund:
 
 ```sh
-MSIG_ADDRESS=<resolver> ESCROW_ADDRESS=<escrow> ESCROW_ACTION=1 \
-ESCROW_OPERATION_ID=2001 ESCROW_DECISION_NONCE=1 \
+MSIG_ADDRESS=<resolver> ESCROW_ADDRESS=<escrow> ESCROW_ACTION=1 \\
+ESCROW_OPERATION_ID=2001 ESCROW_DECISION_NONCE=1 \\
 acton script scripts/propose-resolver-decision.tolk --net testnet
 ```
 
 5. Have two different arbiters approve the printed order. Each arbiter runs the script using their own wallet store:
 
 ```sh
-MSIG_ADDRESS=<resolver> MSIG_ORDER_SEQNO=<printed seqno> MSIG_SIGNER_INDEX=0 \
+MSIG_ADDRESS=<resolver> MSIG_ORDER_SEQNO=<printed seqno> MSIG_SIGNER_INDEX=0 \\
 acton script scripts/approve-resolver-order.tolk --net testnet
 
-MSIG_ADDRESS=<resolver> MSIG_ORDER_SEQNO=<printed seqno> MSIG_SIGNER_INDEX=1 \
+MSIG_ADDRESS=<resolver> MSIG_ORDER_SEQNO=<printed seqno> MSIG_SIGNER_INDEX=1 \\
 acton script scripts/approve-resolver-order.tolk --net testnet
 ```
 
 The second distinct approval triggers the escrow decision. These scripts are deployment tooling, not a production release: recipient-side verification, downstream failure recovery, full Testnet acceptance, and independent audit are still required. Late deposits are held in `EXPIRED_FUNDED` and require buyer refund. Do not use real USDT.
 
-## Build
+## Build and test
 
-Install Acton from the official TON toolchain, fetch the exact upstream resolver revision used by CI, then build and test:
+Install Acton from the official TON toolchain and initialize the pinned upstream submodule:
 
 ```sh
+git submodule update --init --recursive
 cd contracts
-git clone --filter=blob:none https://github.com/ton-blockchain/acton-contracts.git vendor/acton-contracts
-git -C vendor/acton-contracts checkout --detach d721c3179696b453a9490fcfd2f30770f8c234b4
 acton build
 acton wrapper OneStopEscrow -o wrappers/OneStopEscrow.gen.tolk
 acton wrapper TestRejectingJettonWallet -o wrappers/TestRejectingJettonWallet.gen.tolk
+acton wrapper JettonMinter -o vendor/acton-contracts/jetton-v2.1/wrappers/JettonMinter.gen.tolk
+acton wrapper JettonWallet -o vendor/acton-contracts/jetton-v2.1/wrappers/JettonWallet.gen.tolk
 acton wrapper Multisig -o vendor/acton-contracts/multisig-v2.1/wrappers/Multisig.gen.tolk
 acton wrapper Order -o vendor/acton-contracts/multisig-v2.1/wrappers/Order.gen.tolk
 acton check --enable-only E001,E002,E004,E031 OneStopEscrow
 acton check --enable-only E001,E002,E004,E031 TestRejectingJettonWallet
 acton check --enable-only E001,E002,E004,E031 tests/escrow.test.tolk
+acton check --enable-only E001,E002,E004,E031 tests/escrow_jetton_recovery.integration.test.tolk
 acton check --enable-only E001,E002,E004,E031 tests/resolver_multisig.integration.test.tolk
-acton check --enable-only E001,E002,E004,E031 scripts/deploy-resolver.tolk
-acton check --enable-only E001,E002,E004,E031 scripts/deploy-escrow.tolk
-acton check --enable-only E001,E002,E004,E031 scripts/propose-resolver-decision.tolk
-acton check --enable-only E001,E002,E004,E031 scripts/approve-resolver-order.tolk
 acton fmt --check contracts tests scripts
-acton test tests
-(cd vendor/acton-contracts && acton up 1.2.0 && acton test multisig-v2.1)
+acton test tests --backtrace full
+(cd vendor/acton-contracts && cp ../../upstream-tests/Acton.toml Acton.toml && acton test multisig-v2.1 && acton test jetton-v2.1/tests)
 ```
 
-GitHub Actions runs the escrow suite, a real 2-of-3 resolver integration scenario, and the complete pinned upstream Multisig V2.1 suite.
+CI runs all OneStop contract tests and both pinned upstream regression suites under the repository's Acton 1.2.1 toolchain. The upstream source is MIT-licensed; see its own LICENSE file in the submodule.
 
 ## Deployment invariants for the next iteration
 
@@ -99,7 +117,6 @@ GitHub Actions runs the escrow suite, a real 2-of-3 resolver integration scenari
 - Complete testnet acceptance and independent security review before any real funds are accepted.
 
 See [the contract design and release gates](../docs/TON_ESCROW_CONTRACT_DESIGN.md).
-
 
 ## Remaining settlement and dispute gates
 
@@ -146,13 +163,11 @@ decision, wrong resolver, expired decision, insufficient TON for fees, and repla
 notifications. Then deploy only to testnet, verify with independent wallets and an independent
 indexer, and obtain an external security review. Mainnet remains disabled until those gates pass.
 
-
 ### Resolver-authorized settlement failure recovery
 
 `ResolverSettlementFailure` is a manual recovery message, not an automatic chain oracle. It is accepted only from the escrow's configured resolver multisig while the escrow is in `PAYOUT_PENDING` or `REFUND_PENDING`. The message binds the deal ID, exact pending settlement query ID, a strictly increasing resolver nonce, and an expiry. On acceptance the contract restores the saved `FUNDED` or `DISPUTED` origin state and clears only the active settlement fields; the last operation ID and resolver nonce remain consumed.
 
 Operational rule: submit this message only after the backend's independent TON indexer has verified the complete downstream bounce/failure trace and confirmed that the full expected Jetton amount is still held by the escrow's Jetton wallet. A resolver signature is not itself evidence that the Jettons returned. If recipient-side settlement succeeded, do not recover/reset the state. The backend still needs durable evidence, idempotent orchestration, and operator alerts before this method can be used in production.
-
 
 ### Funding deadline and late deposits
 

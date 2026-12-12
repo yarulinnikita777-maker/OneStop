@@ -11,6 +11,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
   api:
     build: ./backend
     env_file: .env
@@ -20,17 +21,34 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  miniapp:
+    build:
+      context: ./miniapp
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports: ["5173:4173"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Telegram is an optional adapter. The web catalogue and API start without a bot token.
+  # Enable with: docker compose --profile telegram up --build
   bot:
+    profiles: ["telegram"]
     build: ./bot
     env_file: .env
     environment:
       API_BASE_URL: http://api:8000
-    depends_on: [api]
-  miniapp:
-    build: ./miniapp
-    ports: ["5173:5173"]
-    environment:
-      VITE_API_URL: http://localhost:8000
-    depends_on: [api]
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:

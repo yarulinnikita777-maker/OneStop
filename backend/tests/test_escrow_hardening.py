@@ -96,5 +96,18 @@ class RegistryHardeningTests(unittest.TestCase):
         r = self.validate(self.payload(), expected_buyer="0:" + "4" * 64, expected_seller="0:" + "5" * 64)
         self.assertEqual(r["buyer_address"], "0:" + "4" * 64)
 
+class WideTraceGuardTests(unittest.TestCase):
+    def test_rejects_trace_after_account_scan_budget_is_exhausted(self):
+        unrelated = "0:" + "7" * 64
+        children = [
+            {"transaction": tx(unrelated), "out_msgs": [], "children": []}
+            for _ in range(10000)
+        ]
+        children.append({"transaction": tx(DST), "out_msgs": [], "children": []})
+        trace = {"trace_id": TRACE, "transaction": tx(SRC), "out_msgs": [], "children": children}
+        self.assertFalse(verify_finalized_settlement_trace(
+            trace, expected_trace_id=TRACE, required_accounts={SRC, DST}))
+
+
 if __name__ == "__main__":
     unittest.main()

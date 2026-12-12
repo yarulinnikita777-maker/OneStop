@@ -1,5 +1,9 @@
 # OneStop Auction — delivery status
 
+## Upstream reuse review
+
+- Source-level evaluation of external auction and escrow implementations: [UPSTREAM_REUSE_REVIEW.md](UPSTREAM_REUSE_REVIEW.md). The review records why Webdom cannot currently be copied (no declared license) and why ENACT is a reference, not a drop-in auction escrow. Official TON Jetton and Multisig references remain pinned and tested.
+
 ## Deployed product
 
 - Telegram bot, webhook, /start, /auctions, /help, /myid, Mini App launch button and menu button.

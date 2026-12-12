@@ -132,6 +132,7 @@ def verify_escrow_settlement(
     destination_addresses: set[str],
     amount: int,
     query_id: int,
+    require_tx_hashes: bool = False,
 ) -> dict[str, Any] | None:
     """Verify one exact Jetton settlement inside a complete successful TON trace.
 
@@ -166,6 +167,8 @@ def verify_escrow_settlement(
     if match is None:
         return None
     tx_hashes = _collect_transaction_hashes(trace)
+    if require_tx_hashes and not tx_hashes:
+        return None
     if tx_hashes:
         op_tx = _identifier(match.get("tx_id") or match.get("transaction_hash"))
         if op_tx not in tx_hashes:
@@ -175,9 +178,13 @@ def verify_escrow_settlement(
 
 def _collect_transaction_hashes(trace: dict[str, Any]) -> set[str]:
     hashes: set[str] = set()
+    scanned = 0
+
     def walk(node: Any, depth: int = 0) -> None:
-        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or len(hashes) > MAX_TRACE_NODES:
+        nonlocal scanned
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or scanned >= MAX_TRACE_NODES:
             return
+        scanned += 1
         tx = _transaction_from_trace(node)
         if tx is not None:
             h = _identifier(tx.get("hash") or tx.get("id") or tx.get("transaction_id"))
@@ -255,21 +262,33 @@ def verify_finalized_settlement_trace(
 
     seen_accounts: set[str] = set()
     visited = 0
+    account_scan_nodes = 0
+    account_scan_exceeded = False
 
     def contains_required_account(node: Any, depth: int = 0) -> bool:
+        nonlocal account_scan_nodes, account_scan_exceeded
+        if account_scan_nodes >= MAX_TRACE_NODES:
+            account_scan_exceeded = True
+            return False
         if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH:
             return False
+        account_scan_nodes += 1
         transaction = _transaction_from_trace(node)
         if transaction is not None and _transaction_account(transaction) in required:
             return True
         children = node.get("children", [])
         if not isinstance(children, list):
             return False
-        return any(contains_required_account(child, depth + 1) for child in children)
+        for child in children:
+            if contains_required_account(child, depth + 1):
+                return True
+            if account_scan_exceeded:
+                return False
+        return False
 
     def visit(node: dict[str, Any], depth: int = 0) -> bool:
         nonlocal visited
-        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or visited > MAX_TRACE_NODES:
+        if not isinstance(node, dict) or depth > MAX_TRACE_DEPTH or visited >= MAX_TRACE_NODES:
             return False
         if node.get("emulated") is True or node.get("in_progress") is True:
             return False
@@ -289,7 +308,12 @@ def verify_finalized_settlement_trace(
             return False
         # Ignore optional notification branches that do not contain a required
         # escrow/Jetton-wallet account. Their failure cannot undo recipient credit.
-        relevant_children = [child for child in children if contains_required_account(child)]
+        relevant_children = []
+        for child in children:
+            if contains_required_account(child):
+                relevant_children.append(child)
+            if account_scan_exceeded:
+                return False
 
         child_links: set[tuple[str, str]] = set()
         for child in relevant_children:
@@ -338,3 +362,39 @@ def verify_finalized_settlement_trace(
     if not visit(trace) or visited == 0:
         return False
     return required.issubset(seen_accounts)
+
+
+def verify_recovery_recipient_transfer(
+    trace: dict[str, Any],
+    operations: Iterable[dict[str, Any]],
+    *,
+    expected_trace_id: str,
+    jetton_master: str,
+    escrow_jetton_wallet: str,
+    escrow_owner: str,
+    buyer_jetton_wallet: str,
+    buyer_owner: str,
+    amount: int,
+    operation_id: int,
+) -> dict[str, Any] | None:
+    """Fail closed unless the exact recovery transfer reached the buyer wallet.
+
+    Recovery confirmation is stricter than generic settlement verification:
+    it requires the escrow Jetton wallet as source, the buyer Jetton wallet as
+    destination, the exact atomic amount and operation ID, and a transaction
+    hash that is present in the finalized recipient-side trace.
+    """
+    if amount <= 0 or operation_id <= 0:
+        return None
+    return verify_escrow_settlement(
+        trace,
+        operations,
+        expected_trace_id=expected_trace_id,
+        required_accounts={escrow_jetton_wallet, buyer_jetton_wallet},
+        jetton_master=jetton_master,
+        source_addresses={escrow_jetton_wallet, escrow_owner},
+        destination_addresses={buyer_jetton_wallet, buyer_owner},
+        amount=amount,
+        query_id=operation_id,
+        require_tx_hashes=True,
+    )

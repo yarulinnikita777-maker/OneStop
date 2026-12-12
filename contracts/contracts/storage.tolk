@@ -18,6 +18,14 @@ struct EscrowSettlementStorage {
     lastDecisionNonce: uint64
 }
 
+struct EscrowRecoveryStorage {
+    mismatchedTotal: coins
+    recoveryOperationId: uint64
+    recoveryAmount: coins
+    reservedMismatchedAmount: coins
+    lastRecoveryOperationId: uint64
+}
+
 struct EscrowStorage {
     dealId: uint256
     parties: Cell<EscrowParties>
@@ -30,6 +38,7 @@ struct EscrowStorage {
     disputeOpenedBy: address?
     configuration: Cell<EscrowConfigStorage>
     settlement: Cell<EscrowSettlementStorage>
+    recovery: Cell<EscrowRecoveryStorage>
 }
 
 fun EscrowStorage.load(): EscrowStorage {

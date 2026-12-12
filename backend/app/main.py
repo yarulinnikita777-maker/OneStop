@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Optional, Literal
 from app.auction_rules import extend_auction_if_needed
 from app.escrow_registry import validate_escrow_registration, ESCROW_CONTRACT_VERSION
+from app.ton_escrow_verifier import verify_recovery_recipient_transfer
 from app.posthog_monitoring import capture_exception
 from urllib.parse import parse_qsl, quote
 from fastapi import FastAPI, HTTPException, Header, Request, UploadFile, File
@@ -43,6 +44,13 @@ class DealEscrowRegistration(BaseModel):
  funding_query_id:int=Field(gt=0,lt=2**64)
  funding_expires_at:int=Field(gt=0,lt=2**32)
  contract_version:str=Field(default=ESCROW_CONTRACT_VERSION,max_length=64)
+
+class RecoveryVerificationRequest(BaseModel):
+ trace_id:str=Field(min_length=64,max_length=64)
+ operation_id:int=Field(gt=0,lt=2**64)
+ amount_atomic:int=Field(gt=0,lt=2**120)
+ nonce:int=Field(gt=0,lt=2**64)
+ expires_at:int=Field(gt=0,lt=2**32)
 
 class Auction(Base):
  __tablename__="auctions"
@@ -317,7 +325,16 @@ async def lifespan(app):
   pass
  await engine.dispose()
 app=FastAPI(title="OneStop Auction API",version="0.2.0",lifespan=lifespan)
-app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+
+def configured_cors_origins() -> list[str]:
+ configured=os.getenv("CORS_ORIGINS","").strip()
+ if not configured:
+  configured=os.getenv("WEBAPP_URL","https://onestop-auction-mini-app-production.up.railway.app")
+ origins=[origin.strip().rstrip("/") for origin in configured.split(",") if origin.strip()]
+ if not origins or "*" in origins:
+  raise RuntimeError("CORS_ORIGINS must be an explicit origin allowlist when credentials are enabled")
+ return origins
+app.add_middleware(CORSMiddleware,allow_origins=configured_cors_origins(),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 @app.middleware("http")
 async def posthog_exception_monitoring(request: Request, call_next):
  try:
@@ -570,6 +587,148 @@ async def get_admin_deal_escrow(deal_id:int,x_telegram_init_data:Optional[str]=H
    "registration_status":row.registration_status,
    "last_verified_at":row.last_verified_at.isoformat() if row.last_verified_at else None,
    "last_trace_id":row.last_trace_id,"last_transaction_hash":row.last_transaction_hash,"last_error":row.last_error,
+  }
+
+@app.post("/api/admin/deals/{deal_id}/escrow/recovery/verify")
+async def verify_deal_escrow_recovery(
+ deal_id:int,
+ payload:RecoveryVerificationRequest,
+ x_telegram_init_data:Optional[str]=Header(default=None),
+):
+ uid=telegram_user(x_telegram_init_data); require_admin(uid)
+ if not re.fullmatch(r"[0-9a-fA-F]{64}",payload.trace_id):
+  raise HTTPException(422,"Trace ID must be a 32-byte hexadecimal TON trace ID")
+ now_epoch=int(datetime.now(timezone.utc).timestamp())
+ if payload.expires_at<=now_epoch or payload.expires_at>now_epoch+900:
+  raise HTTPException(422,"Recovery confirmation expiry must be within the next 15 minutes")
+
+ async with Session() as s:
+  row=(await s.execute(select(DealEscrow).where(DealEscrow.deal_id==deal_id))).scalar_one_or_none()
+  if not row: raise HTTPException(404,"Escrow is not registered for this deal")
+  if row.network!="testnet":
+   raise HTTPException(409,"Recovery verification is restricted to TON testnet")
+  configured_master=ton_raw_address(os.getenv("TON_ESCROW_TESTNET_USDT_MASTER_ADDRESS",""))
+  registered_master=ton_raw_address(row.jetton_master_address)
+  escrow_wallet=ton_raw_address(row.jetton_wallet_address)
+  escrow_owner=ton_raw_address(row.contract_address)
+  buyer_owner=ton_raw_address(row.buyer_address)
+  if not configured_master or registered_master!=configured_master:
+   raise HTTPException(409,"Registered Jetton master does not match the configured testnet USDT master")
+  if not escrow_wallet or not escrow_owner or not buyer_owner:
+   raise HTTPException(409,"Registered escrow wallet, escrow contract, or buyer address is invalid")
+
+  trace_id=payload.trace_id.lower()
+  try:
+   escrow_wallet_result=await tonapi_get_method(row.jetton_master_address,"get_wallet_address",[escrow_owner])
+   escrow_wallet_decoded=escrow_wallet_result.get("decoded") or {}
+   escrow_wallet_value=None
+   if isinstance(escrow_wallet_decoded,dict):
+    escrow_wallet_value=escrow_wallet_decoded.get("jetton_wallet_address") or escrow_wallet_decoded.get("wallet_address")
+   derived_escrow_wallet=ton_raw_address(escrow_wallet_value) or ton_raw_address(tonapi_stack_address(escrow_wallet_result,0))
+   if derived_escrow_wallet!=escrow_wallet:
+    raise HTTPException(409,"Registered escrow Jetton wallet is not derived from this escrow contract and master")
+   wallet_result=await tonapi_get_method(row.jetton_master_address,"get_wallet_address",[buyer_owner])
+   decoded=wallet_result.get("decoded") or {}
+   buyer_wallet_value=None
+   if isinstance(decoded,dict):
+    buyer_wallet_value=decoded.get("jetton_wallet_address") or decoded.get("wallet_address")
+   buyer_wallet=ton_raw_address(buyer_wallet_value) or ton_raw_address(tonapi_stack_address(wallet_result,0))
+   if not buyer_wallet:
+    raise ValueError("Jetton master did not return the buyer's wallet address")
+
+   trace=await tonapi_get("https://tonapi.io/v2/traces/"+quote(trace_id,safe=""))
+   history_url="https://tonapi.io/v2/accounts/"+quote(row.jetton_wallet_address,safe="")+"/jettons/history"
+   operations=[]
+   before_lt=None
+   history_complete=False
+   found_candidate=False
+   for _page in range(20):
+    params={"limit":1000}
+    if before_lt is not None:
+     params["before_lt"]=before_lt
+    history=await tonapi_get(history_url,params)
+    page=history.get("operations",[]) if isinstance(history,dict) else []
+    if not isinstance(page,list):
+     raise ValueError("Unexpected TONAPI Jetton history response")
+    operations.extend(item for item in page if isinstance(item,dict))
+    for item in page:
+     item_trace=str(item.get("trace_id") or "").lower().removeprefix("0x")
+     raw_query_id=item.get("query_id")
+     if isinstance(raw_query_id,bool):
+      continue
+     try:
+      item_query_id=int(raw_query_id)
+     except (TypeError,ValueError,OverflowError):
+      continue
+     if item_trace==trace_id and item_query_id==payload.operation_id:
+      found_candidate=True
+      break
+    if found_candidate:
+     break
+    next_from=history.get("next_from") if isinstance(history,dict) else None
+    if not next_from:
+     history_complete=True
+     break
+    try:
+     next_cursor=int(next_from)
+    except (TypeError,ValueError,OverflowError):
+     raise ValueError("Invalid TONAPI Jetton history cursor")
+    if before_lt is not None and next_cursor>=before_lt:
+     raise ValueError("TONAPI Jetton history cursor did not move backwards")
+    before_lt=next_cursor
+  except HTTPException:
+   raise
+  except Exception as exc:
+   print(f"TONAPI recovery verification unavailable: {type(exc).__name__}")
+   raise HTTPException(503,"Blockchain recovery verification is temporarily unavailable. No confirmation was produced.") from exc
+
+  match=verify_recovery_recipient_transfer(
+   trace,
+   operations,
+   expected_trace_id=trace_id,
+   jetton_master=row.jetton_master_address,
+   escrow_jetton_wallet=escrow_wallet,
+   escrow_owner=escrow_owner,
+   buyer_jetton_wallet=buyer_wallet,
+   buyer_owner=buyer_owner,
+   amount=payload.amount_atomic,
+   operation_id=payload.operation_id,
+  )
+  if match is None:
+   return JSONResponse(status_code=202,content={
+    "verified":False,
+    "status":"pending" if not history_complete else "not_verified",
+    "deal_id":deal_id,
+    "operation_id":payload.operation_id,
+    "trace_id":trace_id,
+    "message":"No exact finalized escrow-to-buyer Jetton transfer was proven. Do not submit ConfirmRecovery.",
+   })
+
+  transaction_hash=match.get("tx_id") or match.get("transaction_hash")
+  s.add(DealEvent(
+   deal_id=deal_id,
+   actor_id=uid,
+   event_type="escrow_recovery_recipient_verified",
+   details=f"Testnet recovery operation {payload.operation_id} recipient transfer verified",
+  ))
+  await s.commit()
+  return {
+   "verified":True,
+   "status":"recipient_transfer_finalized",
+   "network":"testnet",
+   "deal_id":deal_id,
+   "trace_id":trace_id,
+   "transaction_hash":transaction_hash,
+   "amount_atomic":payload.amount_atomic,
+   "operation_id":payload.operation_id,
+   "buyer_jetton_wallet":buyer_wallet,
+   "confirm_recovery":{
+    "operation_id":payload.operation_id,
+    "nonce":payload.nonce,
+    "expires_at":payload.expires_at,
+   },
+   "submission":"unsigned payload only; configured resolver multisig must submit ConfirmRecovery",
+   "payment_enabled":False,
   }
 
 @app.get("/api/deals/{deal_id}/payment")

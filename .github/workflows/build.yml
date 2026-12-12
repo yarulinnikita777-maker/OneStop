@@ -6,10 +6,18 @@ on:
       - 'miniapp/**'
       - 'backend/**'
       - '.github/workflows/build.yml'
+      - 'docker-compose.yml'
+      - 'backend/Dockerfile'
+      - 'miniapp/Dockerfile'
+      - '.env.example'
   pull_request:
     paths:
       - 'miniapp/**'
       - 'backend/**'
+      - 'docker-compose.yml'
+      - 'backend/Dockerfile'
+      - 'miniapp/Dockerfile'
+      - '.env.example'
   workflow_dispatch:
 jobs:
   build:
@@ -42,3 +50,11 @@ jobs:
       - name: Run backend regression tests
         working-directory: backend
         run: python -m unittest discover -s tests -v
+  compose-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate local stack configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
