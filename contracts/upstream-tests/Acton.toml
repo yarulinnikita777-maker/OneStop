@@ -8,7 +8,7 @@ license = "MIT"
 acton = "1.2.1"
 
 [contracts.JettonMinter]
-src = "vendor/acton-contracts/jetton-v2.1/contracts/JettonMinter.tolk"
+src = "jetton-v2.1/contracts/JettonMinter.tolk"
 
 [[contracts.JettonMinter.depends]]
 name = "JettonWallet"
@@ -16,11 +16,11 @@ kind = "embed_code"
 function = "jettonWalletCompiledCode"
 
 [contracts.JettonWallet]
-src = "vendor/acton-contracts/jetton-v2.1/contracts/JettonWallet.tolk"
+src = "jetton-v2.1/contracts/JettonWallet.tolk"
 depends = []
 
 [contracts.Multisig]
-src = "vendor/acton-contracts/multisig-v2.1/contracts/Multisig.tolk"
+src = "multisig-v2.1/contracts/Multisig.tolk"
 
 [[contracts.Multisig.depends]]
 name = "Order"
@@ -28,7 +28,7 @@ kind = "library_ref"
 function = "orderCompiledCodeLibraryRef"
 
 [contracts.Order]
-src = "vendor/acton-contracts/multisig-v2.1/contracts/Order.tolk"
+src = "multisig-v2.1/contracts/Order.tolk"
 depends = []
 
 [import-mappings]
