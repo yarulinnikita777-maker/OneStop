@@ -195,7 +195,7 @@ get fun `test real TEP74 wallet returns mismatched funds to buyer`() {
     expect(buyerWallet.getJettonBalance()).toEqual(buyerBalanceAfterRecovery);
 }
 
-fun setupRealRecoveryEscrow(mismatchedTotal: coins): (
+fun setupRealRecoveryEscrow(mismatchedTotal: coins, fundingQueryId: uint64): (
     JettonMinter,
     Treasury,
     Treasury,
@@ -217,7 +217,7 @@ fun setupRealRecoveryEscrow(mismatchedTotal: coins): (
             sellerAddress: seller.address,
         }.toCell(),
         expectedAmount: 1_000_000,
-        fundingQueryId: 78,
+        fundingQueryId,
         fundingExpiresAt: blockchain.now() + 3600,
         fundedQueryId: 0,
         status: STATUS_AWAITING_FUNDING,
@@ -278,7 +278,7 @@ get fun `test seller cannot recover mismatched funding`() {
         escrow,
         _,
         _,
-    ) = setupRealRecoveryEscrow(400_000);
+    ) = setupRealRecoveryEscrow(400_000, 78);
     val result = escrow.sendAny(
         seller.address,
         RecoverMismatchedFunding {
@@ -303,7 +303,7 @@ get fun `test outsider cannot recover mismatched funding`() {
         escrow,
         _,
         _,
-    ) = setupRealRecoveryEscrow(400_000);
+    ) = setupRealRecoveryEscrow(400_000, 78);
     val outsider = testing.treasury("recovery-outsider");
     val result = escrow.sendAny(
         outsider.address,
@@ -329,7 +329,7 @@ get fun `test buyer cannot recover more than recorded mismatched funding`() {
         escrow,
         _,
         _,
-    ) = setupRealRecoveryEscrow(400_000);
+    ) = setupRealRecoveryEscrow(400_000, 78);
     val result = escrow.sendAny(
         buyer.address,
         RecoverMismatchedFunding {
@@ -354,7 +354,7 @@ get fun `test zero amount recovery is rejected`() {
         escrow,
         _,
         _,
-    ) = setupRealRecoveryEscrow(400_000);
+    ) = setupRealRecoveryEscrow(400_000, 78);
     val result = escrow.sendAny(
         buyer.address,
         RecoverMismatchedFunding {
@@ -379,7 +379,7 @@ get fun `test recovery is rejected after deal is funded`() {
         escrow,
         buyerWallet,
         escrowWallet,
-    ) = setupRealRecoveryEscrow(400_000);
+    ) = setupRealRecoveryEscrow(400_000, 0);
     mintTo(minter, deployer, buyer.address, 1_000_000);
     val deposit = buyerWallet.sendAskToTransfer(
         buyer.address,
@@ -421,7 +421,7 @@ get fun `test zero forward ton amount does not create a recovery notification`()
         escrow,
         buyerWallet,
         escrowWallet,
-    ) = setupRealRecoveryEscrow(0);
+    ) = setupRealRecoveryEscrow(0, 78);
     mintTo(minter, deployer, buyer.address, 500_000);
     val deposit = buyerWallet.sendAskToTransfer(
         buyer.address,
@@ -465,7 +465,7 @@ get fun `test real jetton wallet bounce restores recovery accounting and permits
         escrow,
         _,
         escrowWallet,
-    ) = setupRealRecoveryEscrow(400_000);
+    ) = setupRealRecoveryEscrow(400_000, 78);
 
     // The accounting reservation exists, but the real escrow Jetton wallet has
     // no tokens. Its insufficient-balance failure must bounce back to escrow.
