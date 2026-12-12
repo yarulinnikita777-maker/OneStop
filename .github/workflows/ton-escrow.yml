@@ -16,11 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch pinned upstream TON multisig source
-        working-directory: contracts
-        run: |
-          git clone --filter=blob:none https://github.com/ton-blockchain/acton-contracts.git vendor/acton-contracts
-          git -C vendor/acton-contracts checkout --detach d721c3179696b453a9490fcfd2f30770f8c234b4
+        with:
+          submodules: recursive
       - name: Install Acton
         run: curl -LsSf https://github.com/ton-blockchain/acton/releases/latest/download/acton-installer.sh | sh
       - name: Add Acton to PATH
@@ -55,6 +52,14 @@ jobs:
       - name: Check Tolk formatting
         working-directory: contracts
         run: acton fmt --check contracts tests scripts
-      - name: Run escrow and multisig integration sandbox tests
+      - name: Run OneStop escrow and integration sandbox tests
         working-directory: contracts
         run: acton test tests --backtrace full
+      - name: Run upstream Multisig V2.1 regression suite
+        working-directory: contracts/vendor/acton-contracts
+        run: |
+          acton up 1.2.0
+          acton test multisig-v2.1
+      - name: Run upstream Jetton V2.1 regression suite
+        working-directory: contracts/vendor/acton-contracts
+        run: acton test jetton-v2.1/tests
